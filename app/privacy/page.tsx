@@ -17,6 +17,7 @@
 
 import type { Metadata } from "next";
 import Link from "next/link";
+import { BrandVignette } from "@/components/brand-vignette";
 
 export const metadata: Metadata = {
   title: "Privacy — Parts Map",
@@ -30,7 +31,7 @@ export default function PrivacyPage() {
         <article className="fade-in">
           {/* ————— calm thematic header ————— */}
           <header className="flex flex-col items-center text-center">
-            <Vignette />
+            <BrandVignette />
             <span
               className="mt-3 text-[11px] font-medium uppercase tracking-[0.14em]"
               style={{ color: "var(--ink-faint)" }}
@@ -150,36 +151,6 @@ function Section({
         </p>
       </div>
     </section>
-  );
-}
-
-/* ——— the app's living emblem: a part settles onto the body ———
-   Same picture as the welcome modal and the sign-in hero (dot glides in,
-   rests on the chest with a soft ring); static under reduced motion,
-   gated by the .welcome-* rules in globals.css. Ties the privacy note
-   into the same quiet world as the canvas — "here is how we hold the
-   map of you." */
-function Vignette() {
-  return (
-    <svg aria-hidden width="112" height="86" viewBox="0 0 132 100" fill="none">
-      <circle cx="66" cy="24" r="13" stroke="var(--line)" strokeWidth="2" />
-      <path
-        d="M32 94c2.5-23 16-36 34-36s31.5 13 34 36"
-        stroke="var(--line)"
-        strokeWidth="2"
-        strokeLinecap="round"
-      />
-      <circle
-        className="welcome-ripple"
-        cx="66"
-        cy="72"
-        r="9"
-        stroke="var(--accent)"
-        strokeWidth="1.5"
-        opacity="0"
-      />
-      <circle className="welcome-dot" cx="66" cy="72" r="6" fill="var(--accent)" />
-    </svg>
   );
 }
 
