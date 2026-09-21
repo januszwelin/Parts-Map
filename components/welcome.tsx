@@ -112,7 +112,8 @@ export function WelcomeModal({
           className="mt-4 text-[11px] leading-relaxed"
           style={{ color: "var(--ink-faint)" }}
         >
-          Your map stays on this device unless you save it.
+          Your map is kept on this device so a reload can&apos;t lose it. Turn
+          that off any time in Options.
         </p>
       </div>
     </div>

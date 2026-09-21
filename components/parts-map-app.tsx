@@ -98,9 +98,19 @@ import {
   setDraftEnabled,
   saveDraft,
   readDraftJson,
+  storedDraftHasParts,
   clearDraft,
 } from "@/lib/draft";
-import { getScrollPan, setScrollPan, getMinimap, setMinimap } from "@/lib/prefs";
+import {
+  getScrollPan,
+  setScrollPan,
+  getMinimap,
+  setMinimap,
+  getAutoSpace,
+  setAutoSpace as setAutoSpacePref,
+  getBodyScale as getBodyScalePref,
+  setBodyScale as setBodyScalePref,
+} from "@/lib/prefs";
 import { haptic, hapticTick } from "@/lib/haptics";
 import { getWelcomeSeen, setWelcomeSeen } from "@/lib/onboarding";
 import { sampleMap } from "@/lib/sample-map";
@@ -2246,7 +2256,20 @@ function PartsMapApp() {
         setParts((ps) => ps.map((p) => (p.id === id ? { ...p, ...patch } : p)));
       },
       deletePart: (id) => {
-        const nm = partsRef.current.find((p) => p.id === id)?.name;
+        const target = partsRef.current.find((p) => p.id === id);
+        // Lock has to hold here, not just on the React Flow node. The
+        // `deletable: !p.locked` flag only governs RF's own delete, so
+        // every chrome path — editor, toolbar, list — walked straight past
+        // it. This is the single choke point all of them share.
+        if (target?.locked) {
+          haptic(3); // same refusal tick as a blocked drag
+          setNotice({
+            text: "Locked — unlock it in its editor to delete it",
+            key: noticeKey(),
+          });
+          return;
+        }
+        const nm = target?.name;
         pushHistory(`delete:${id}`, nm ? `deleted “${nm}”` : "delete");
         setParts((ps) => ps.filter((p) => p.id !== id));
         setArrows((as) =>
@@ -2674,6 +2697,17 @@ function PartsMapApp() {
     });
   }, [pushHistory, undo, setSelectedId, setSelectedEdgeId]);
 
+  /** "Start fresh", offered beside the restore notice: clear the canvas AND
+   *  forget the stored draft, so the restored map doesn't simply come back
+   *  on the next reload. resetMap snapshots first, so its own Undo still
+   *  hands the map back if this was a misfire — and the next debounced save
+   *  re-stores it. (Unlike sign-out, where handing the map back would be a
+   *  leak, here it's the person's own device and their own map.) */
+  const startFresh = useCallback(() => {
+    resetMap();
+    clearDraft();
+  }, [resetMap]);
+
   /** The reset choreography shared by every "replace the whole map" path
    *  — file load and opening a cloud map alike. */
   const applyLoadedDoc = useCallback(
@@ -2856,6 +2890,17 @@ function PartsMapApp() {
     cancelAnimationFrame(scaleRafRef.current);
     manualScaleRef.current = v;
     setBodyScale(v);
+    // Remember it as this device's starting point. A loaded map still
+    // carries — and still wins with — its own bodyScale.
+    setBodyScalePref(v);
+    markDirty();
+  }, [markDirty]);
+
+  /** Auto-space toggle, shared by the desktop settings popover and the
+   *  phone options sheet (they had duplicated inline handlers). */
+  const onAutoScaleToggle = useCallback((v: boolean) => {
+    setAutoScale(v);
+    setAutoSpacePref(v);
     markDirty();
   }, [markDirty]);
 
@@ -2893,6 +2938,13 @@ function PartsMapApp() {
     // eslint-disable-next-line react-hooks/set-state-in-effect
     setScrollPanState(getScrollPan());
     setMinimapState(getMinimap());
+    // Body size and auto-space are MapDoc fields, so these are only the
+    // defaults for a blank canvas. This effect is declared BEFORE the draft
+    // restore below, so a restored map's own values still land last.
+    setAutoScale(getAutoSpace());
+    const scale = Math.min(MAX_SCALE, Math.max(MIN_SCALE, getBodyScalePref(1)));
+    manualScaleRef.current = scale;
+    setBodyScale(scale);
   }, []);
   const onScrollPan = useCallback((on: boolean) => {
     setScrollPan(on);
@@ -2910,7 +2962,7 @@ function PartsMapApp() {
       if (on) saveDraft(currentDoc());
       setNotice({
         text: on
-          ? "Keeping a private draft on this device."
+          ? "Keeping a local draft on this device."
           : "Local draft off — cleared from this device.",
         key: noticeKey(),
       });
@@ -2929,50 +2981,84 @@ function PartsMapApp() {
     return () => window.clearTimeout(t);
   }, [dirtyNonce, session, saveToCloud]);
 
+  /** Has the mount-time restore below had its turn yet? The save effect
+   *  waits for it — an edit landing before the restore must never be
+   *  written over the stored draft. */
+  const draftRestoredRef = useRef(false);
+
   // Local draft: mirror the map to localStorage while enabled, debounced
   // ~1.2s so a scrub of edits writes once.
   useEffect(() => {
     if (!draftEnabled || !dirtyRef.current) return;
-    const t = window.setTimeout(() => saveDraft(currentDoc()), 1200);
+    if (!draftRestoredRef.current) return;
+    const t = window.setTimeout(() => {
+      const doc = currentDoc();
+      // Never trade a real draft for an empty canvas. Belt-and-braces
+      // beside the ref above: between them, the only way the stored map
+      // is lost is the person explicitly clearing it.
+      if (doc.parts.length === 0 && storedDraftHasParts()) return;
+      saveDraft(doc);
+    }, 1200);
     return () => window.clearTimeout(t);
   }, [dirtyNonce, draftEnabled, currentDoc]);
 
-  // First client render: offer to restore a draft left by a prior visit.
-  const draftOfferedRef = useRef(false);
+  /* First client render: restore the draft this device left behind.
+     This used to be a 15s "Restore your last map?" toast on the shared
+     notice slot, which meant it lost a race with the auto-space pill, the
+     link hint and startTour's setNotice(null) — and sat invisible behind
+     the welcome modal on a first run. Now the draft is on by default, an
+     offer is the wrong shape anyway: a reload should simply put you back.
+     "Start fresh" is the escape hatch, and it is aimed at the real risk on
+     a shared device — someone else's map returning, not your own lost. */
   useEffect(() => {
-    if (draftOfferedRef.current) return;
-    draftOfferedRef.current = true;
-    if (!getDraftEnabled()) return;
+    if (draftRestoredRef.current) return;
+    // Claim the turn only once the checks are settled, so the save effect
+    // stays parked if we bail early.
+    if (!getDraftEnabled()) {
+      draftRestoredRef.current = true;
+      return;
+    }
     const json = readDraftJson();
-    if (!json) return;
+    if (!json) {
+      draftRestoredRef.current = true;
+      return;
+    }
     let doc: MapDoc;
     try {
       doc = parseMapJson(json);
     } catch {
       clearDraft();
+      draftRestoredRef.current = true;
       return;
     }
+    draftRestoredRef.current = true;
     if (doc.parts.length === 0) return;
+    /* Reading an external store at mount is the case the rule carves out
+       ("subscribe for updates from some external system") — localStorage
+       simply has no subscription to offer. It runs exactly once, gated by
+       draftRestoredRef, so it cannot cascade. Same sanctioned shape as the
+       clamp in floating-edge.tsx. */
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    applyLoadedDoc(doc);
+    cloudDocRef.current = null;
     setNotice({
-      text: "Restore your last map?",
+      text: "Restored your last map",
       key: noticeKey(),
-      ttlMs: 15000,
-      action: {
-        label: "Restore",
-        run: () => {
-          applyLoadedDoc(doc);
-          cloudDocRef.current = null;
-        },
-      },
+      ttlMs: 8000,
+      action: { label: "Start fresh", run: startFresh },
     });
-  }, [applyLoadedDoc]);
+  }, [applyLoadedDoc, startFresh]);
 
   /* ——— unsaved-changes guard: prompt before the tab closes with work
          that never reached a file or (for a signed-in cloud map) the last
          auto-save. Belt-and-suspenders alongside the opt-in draft above. ——— */
   useEffect(() => {
     const onBefore = (e: BeforeUnloadEvent) => {
-      if (dirtyRef.current) e.preventDefault();
+      if (!dirtyRef.current) return;
+      e.preventDefault();
+      // WebKit still gates the dialog on returnValue, so without this the
+      // guard is a no-op on Safari and iOS — the app's primary device.
+      e.returnValue = "";
     };
     window.addEventListener("beforeunload", onBefore);
     return () => window.removeEventListener("beforeunload", onBefore);
@@ -3506,10 +3592,7 @@ function PartsMapApp() {
           bodyScale={bodyScale}
           onBodyScale={onBodyScaleManual}
           autoScale={autoScale}
-          onAutoScale={(v) => {
-            setAutoScale(v);
-            markDirty();
-          }}
+          onAutoScale={onAutoScaleToggle}
           scrollPan={scrollPan}
           onScrollPan={onScrollPan}
           minimapOn={minimapOn}
@@ -3670,10 +3753,7 @@ function PartsMapApp() {
           bodyScale={bodyScale}
           onBodyScale={onBodyScaleManual}
           autoScale={autoScale}
-          onAutoScale={(v) => {
-            setAutoScale(v);
-            markDirty();
-          }}
+          onAutoScale={onAutoScaleToggle}
           draftEnabled={draftEnabled}
           onToggleDraft={toggleDraft}
           onShowWelcome={reopenWelcome}

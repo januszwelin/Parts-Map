@@ -450,9 +450,9 @@ export function Toolbar(props: {
               />
               <div className="my-1 h-px" style={{ background: "var(--line)" }} />
               <SwitchRow
-                label="Local draft"
-                hint="Keep a private copy on this device"
-                title="Keep a private copy on this device so a tab-close can't lose work"
+                label="Keep a local draft"
+                hint="A private copy on this device, so a reload can't lose your map"
+                title="A private copy on this device, so a reload can't lose your map"
                 checked={props.draftEnabled}
                 onChange={props.onToggleDraft}
               />

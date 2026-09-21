@@ -60,10 +60,15 @@ export default function PrivacyPage() {
             }}
           >
             <Section icon={<BrowserIcon />} title="You don't need an account">
-              The canvas works fully without signing in. Until you save, your map
-              lives only in your browser&apos;s memory and is gone when you close
-              the tab. You can also save a map to a file on your own device and
-              open it again later — that file never touches our servers.
+              The canvas works fully without signing in, and nothing you make
+              is sent to us until you choose to save it to the cloud. So that a
+              reload or a closed tab can&apos;t lose your work, the app keeps a
+              copy of your current map in this browser&apos;s own storage and
+              restores it next time. That copy stays on this device — we never
+              receive it. You can switch it off in Options, which also erases
+              it, and signing out erases it too. You can also save a map to a
+              file on your own device and open it again later — that file never
+              touches our servers.
             </Section>
 
             <Section icon={<ArchiveIcon />} title="What we store if you create an account">
@@ -81,7 +86,13 @@ export default function PrivacyPage() {
               You can download any map as a file at any time — that is a complete
               export of everything in it. Deleting your account from the account
               menu removes your account and the maps saved to it. Files you saved
-              to your own device are yours to keep or delete.
+              to your own device are yours to keep or delete. To remove the copy
+              this browser keeps, turn off the local draft in Options or sign
+              out — either one erases it immediately. Besides that draft, this
+              browser also remembers a few small settings (whether you&apos;ve
+              seen the welcome screen, and your scrolling and minimap
+              preferences); clearing the site&apos;s data in your browser
+              removes those.
             </Section>
 
             <Section icon={<MailIcon />} title="Questions" last>
