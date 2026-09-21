@@ -2093,6 +2093,26 @@ function PartsMapApp() {
           const pos = ch.position;
           const scale = bodyScaleRef.current;
           const { near, hit } = resolveMagnet(pos, scale, viewRef.current);
+          /* Bail before touching history when the nudge changes nothing.
+             An on-body part always re-resolves to the anchor it is already
+             sitting on — the capture radius is 45 flow units and overBody
+             is a fallback beyond that, so a 1px key press can't escape it —
+             and derivePositions then paints the card on the same pixel. The
+             snapshot used to be pushed regardless, so arrow-keying an
+             anchored part moved it 0px while marking the map dirty and
+             flipping the undo label to "move". */
+          const cur = partsRef.current.find((p) => p.id === ch.id);
+          if (cur) {
+            const unchanged =
+              hit && near
+                ? !cur.offBody &&
+                  cur.location === near.region.key &&
+                  cur.depth === near.depth
+                : cur.offBody &&
+                  cur.freePos.x === pos.x &&
+                  cur.freePos.y === pos.y;
+            if (unchanged) continue;
+          }
           pushHistory(`move:${ch.id}`, "move");
           setParts((ps) =>
             ps.map((p) =>
@@ -3893,19 +3913,16 @@ function PartsMapApp() {
           onClose={closeWelcome}
           onStartTour={() => startTour()}
           onExplore={() => {
-            // Load the example AND guide through it — the tour's steps
-            // measure changes against a baseline, so it works the same on
-            // a populated map. The baseline must come from the doc itself:
-            // the refs startTour reads still hold the pre-load map in this
-            // tick.
-            const doc = sampleMap();
-            applyLoadedDoc(doc);
+            /* Load the example and let people look around it. It used to
+               also launch the beginner tour, which opens on "Add your
+               first part — give it a name" while pointing at Add on a map
+               that already has five. (The phone tour had been made
+               count-aware for exactly this; the desktop copy was missed.)
+               Not starting it also lets the auto-space pass run, which
+               stands down while a tour is active. The tour is still one
+               click away under Help / Welcome. */
+            applyLoadedDoc(sampleMap());
             setMapTitle("Sample map");
-            startTour({
-              parts: doc.parts.length,
-              arrows: doc.arrows.length,
-              onBody: doc.parts.filter((p) => !p.offBody).length,
-            });
           }}
         />
         {/* Hidden while the wrong surface covers its anchor — see

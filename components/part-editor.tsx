@@ -106,6 +106,10 @@ function NameField({ part, sheet }: { part: Part; sheet?: boolean }) {
       placeholder="name…"
       aria-label="Part name"
       enterKeyHint="done"
+      /* Generous enough for a real part name ("the one who checks the
+         locks at night"), short of the pathological. The card clamps
+         what it shows; this stops the underlying text running away. */
+      maxLength={120}
       /* Chrome's enhanced spell check uploads field contents to Google.
          A part's name is the person's own material — it doesn't leave the
          device. (The search inputs already do this; the content fields

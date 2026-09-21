@@ -138,7 +138,21 @@ export const PartNode = memo(function PartNode({
           border: "1px solid rgba(58,55,51,0.08)",
         }}
       >
-        <span className="pointer-events-none break-words">{part.name}</span>
+        {/* `break-words` alone could not hold this. It sets overflow-wrap,
+            which by spec does NOT reduce an element's min-content width —
+            and as a flex item with the default min-width:auto the label
+            could not shrink below its longest token, so a long name kept
+            its full intrinsic width and spilled out of the card across its
+            neighbours (nothing clips it: .part-inner has no overflow).
+            min-w-0 lets it shrink, overflow-wrap:anywhere breaks a long
+            token, and the clamp stops a wall of text swallowing the card —
+            matching what the PNG export already did with its own
+            measure-and-ellipsize pass. */}
+        <span
+          className="pointer-events-none line-clamp-3 min-w-0 max-w-full [overflow-wrap:anywhere]"
+        >
+          {part.name}
+        </span>
         {part.note && (
           <span
             className="pointer-events-none absolute bottom-1.5 right-2 h-1.5 w-1.5 rounded-full"

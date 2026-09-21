@@ -61,7 +61,12 @@ export function sampleMap(): MapDoc {
       {
         id: protector,
         name: "Protector",
-        location: "chest-right",
+        // Was "chest-right", 44 flow units from Self on the heart at the
+        // same height — closer than a card is wide, so the two overlapped
+        // and "Self" was unreadable underneath. Auto-space cannot rescue
+        // it: it stands down while a tour runs, and one pass is capped at
+        // 1.5x where this needed ~2.4x.
+        location: "shoulder-right",
         depth: "front",
         offBody: false,
         freePos: { x: BODY_W, y: 0 },
