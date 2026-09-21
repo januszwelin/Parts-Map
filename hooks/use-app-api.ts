@@ -47,6 +47,17 @@ export const useAppApi = () => {
   return api;
 };
 
+/** How much room the open desktop parts panel takes on the left, in screen
+ *  px (0 when closed or on phone). Anything positioned from FLOW space —
+ *  the part editor, which React Flow places purely from the node's
+ *  position — has no other way to know the panel is there, and used to sit
+ *  underneath it with its name field unclickable. Deliberately its own
+ *  context rather than a field on AppApi: that is a STABLE bag of
+ *  callbacks, and a value that changes when the list opens would re-render
+ *  every node. Only the editor subscribes. */
+export const ChromeInsetContext = React.createContext<number>(0);
+export const useChromeInset = () => React.useContext(ChromeInsetContext);
+
 /** The live parts array, exposed to the editor's "draw arrow to…" picker
  *  so it can list link targets. Deliberately separate from AppApi (which
  *  is a stable bag of callbacks): this value changes on every edit, so

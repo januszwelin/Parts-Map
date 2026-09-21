@@ -59,6 +59,7 @@ import {
   MAX_SCALE,
   PALETTE,
   ARROW_INK,
+  CHROME_INSETS,
 } from "@/lib/tuning";
 import { REGION_BY_KEY } from "@/lib/regions";
 import {
@@ -119,6 +120,7 @@ import { cardStyle, panelStyle } from "@/lib/ui";
 import {
   AppApiContext,
   PartsListContext,
+  ChromeInsetContext,
   ArrowsListContext,
   type AppApi,
 } from "@/hooks/use-app-api";
@@ -127,7 +129,7 @@ import {
   BodyOutline,
   AnchorConstellation,
 } from "@/components/body-outline";
-import { FigureCaption } from "@/components/figure-caption";
+import { FigureCaption, PhoneViewToggle } from "@/components/figure-caption";
 import { MobileEditSheet } from "@/components/part-editor";
 import { PartNode } from "@/components/part-node";
 import { FloatingEdge, ConnectionLine, ArrowEditSheet } from "@/components/floating-edge";
@@ -972,17 +974,34 @@ function PartsMapApp() {
         minY = Math.min(minY, p.freePos.y - halfH);
         maxY = Math.max(maxY, p.freePos.y + halfH);
       }
+      /* Frame into the box that's actually visible, not the whole stage.
+         The old symmetric 0.92/0.82 margins knew nothing about the top
+         toolbar, the bottom quick-tools or the open side panel, so
+         "frame the map" could leave parts sitting underneath them. */
+      const insetT = CHROME_INSETS.top;
+      const insetB = CHROME_INSETS.bottom;
+      const insetL =
+        CHROME_INSETS.side +
+        (listOpen && !isPhoneRef.current ? CHROME_INSETS.listWidth : 0);
+      const insetR = CHROME_INSETS.side;
+      // A very short/narrow window must still produce a usable box.
+      const usableW = Math.max(120, w - insetL - insetR);
+      const usableH = Math.max(120, h - insetT - insetB);
       const zoom = Math.max(
         0.15,
-        Math.min(1.1, (w * 0.92) / (maxX - minX), (h * 0.82) / (maxY - minY)),
+        Math.min(
+          1.1,
+          (usableW * 0.98) / (maxX - minX),
+          (usableH * 0.98) / (maxY - minY),
+        ),
       );
       glideViewport({
-        x: w / 2 - ((minX + maxX) / 2) * zoom,
-        y: h / 2 - ((minY + maxY) / 2) * zoom,
+        x: insetL + usableW / 2 - ((minX + maxX) / 2) * zoom,
+        y: insetT + usableH / 2 - ((minY + maxY) / 2) * zoom,
         zoom,
       });
     },
-    [glideViewport],
+    [glideViewport, listOpen],
   );
 
   // Advance (or end) the tour when the current step's real-world action
@@ -3426,6 +3445,7 @@ function PartsMapApp() {
     <AppApiContext.Provider value={api}>
      <PartsListContext.Provider value={parts}>
      <ArrowsListContext.Provider value={arrows}>
+     <ChromeInsetContext.Provider value={listOpen && !isPhone ? CHROME_INSETS.listWidth : 0}>
       <div
         ref={wrapperRef}
         // overflow-hidden + clip: the parked bottom sheets (translateY
@@ -3560,12 +3580,18 @@ function PartsMapApp() {
             />
             {/* The Front/Back control, printed under the figure's feet —
                 outside the pointer-events:none wrapper because it's the
-                one piece of the scene you can press. */}
-            <FigureCaption
-              bodyScale={bodyScale}
-              view={view}
-              onFlip={onFlipRequest}
-            />
+                one piece of the scene you can press. Desktop only: it is
+                anchored to the feet, so it pans off-screen, and `F` is the
+                desktop-only fallback. Phones get the screen-space
+                PhoneViewToggle below instead, which can't be panned away
+                and has finger-sized segments. */}
+            {!isPhone && (
+              <FigureCaption
+                bodyScale={bodyScale}
+                view={view}
+                onFlip={onFlipRequest}
+              />
+            )}
           </ViewportPortal>
           {/* Settings-gated minimap (desktop): stacks above the zoom pill;
               cards paint in their own colors, warm-paper mask. */}
@@ -3630,6 +3656,10 @@ function PartsMapApp() {
           onShare={() => openPhoneSheet("share")}
           onMore={() => openPhoneSheet("more")}
         />
+        {/* Reaching the back of the body is phone-critical and was
+            unreachable: the flow-anchored caption could be panned away and
+            its clicks were swallowed by the canvas above it. */}
+        <PhoneViewToggle view={view} onFlip={onFlipRequest} />
         <PhoneQuickTools
           canUndo={canUndo}
           canRedo={canRedo}
@@ -3896,6 +3926,7 @@ function PartsMapApp() {
           />
         )}
       </div>
+     </ChromeInsetContext.Provider>
      </ArrowsListContext.Provider>
      </PartsListContext.Provider>
     </AppApiContext.Provider>

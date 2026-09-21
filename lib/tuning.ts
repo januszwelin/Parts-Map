@@ -97,6 +97,22 @@ export const TOUCH_STEER_OFFSET = 52;
 export const MIN_SCALE = 0.6;
 export const MAX_SCALE = 3.0;
 
+/** How much of the viewport the floating chrome occupies, in screen px.
+ *  Anything positioned from FLOW coordinates — the arrow popover, the part
+ *  editor, the fit-view framing — has no idea the toolbar or the side panel
+ *  is there, so each one needs to reason about the usable box rather than
+ *  the whole stage. One constant so they can't drift apart.
+ *
+ *  `side` is the resting gutter; `listWidth` is what the desktop parts
+ *  panel adds on the left while it's open (w-[min(264px,78vw)] plus its
+ *  12px gutter, rounded up for the shadow). */
+export const CHROME_INSETS = {
+  top: 64,
+  bottom: 84,
+  side: 12,
+  listWidth: 288,
+};
+
 /** Muted card palette — sage, clay, dusty blue, mauve, sand, slate, blush,
  *  fog. Client-supplied hex set (2026-07); slot order/names preserved so
  *  positional consumers (sample-map indices, persistence `% 8` fallback)

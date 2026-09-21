@@ -18,7 +18,7 @@ import {
   type ConnectionLineComponentProps,
 } from "@xyflow/react";
 import { pointOnRectSide, nearestCardinalSide } from "@/lib/geometry";
-import { ARROW_INK } from "@/lib/tuning";
+import { ARROW_INK, CHROME_INSETS } from "@/lib/tuning";
 import { cardStyle, panelStyle } from "@/lib/ui";
 import { useAppApi } from "@/hooks/use-app-api";
 import { useIsCoarse, useIsPhone } from "@/hooks/use-media";
@@ -30,8 +30,9 @@ import { useCommitOnDismiss } from "@/components/part-editor";
  *  at the top and bottom of the screen — unlike the part editors, this
  *  popover is positioned purely from the edge's flow-space midpoint, so
  *  nothing previously stopped it landing under that chrome near the
- *  screen edges. */
-const VIEWPORT_MARGIN = { top: 64, bottom: 84, side: 12 };
+ *  screen edges. Now shared with the part editor and fit-view via
+ *  CHROME_INSETS, so the three can't drift apart. */
+const VIEWPORT_MARGIN = CHROME_INSETS;
 
 export type FloatingEdgeType = Edge<
   {
