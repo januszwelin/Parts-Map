@@ -232,9 +232,18 @@ export function Toolbar(props: {
     clearDraft();
     window.location.reload();
   };
+  const addInputRef = useRef<HTMLInputElement>(null);
   const submit = () => {
     const n = props.nameValue.trim();
-    if (!n) return;
+    if (!n) {
+      // Whitespace-only used to be swallowed in silence, leaving the
+      // spaces sitting in the field as though something had happened.
+      // Clear it and hand the cursor back — the same answer the phone
+      // create sheet already gives.
+      props.onNameChange("");
+      addInputRef.current?.focus();
+      return;
+    }
     props.onAdd(n);
     props.onNameChange("");
   };
@@ -355,6 +364,7 @@ export function Toolbar(props: {
             background: "#fff",
             border: "1px solid var(--line)",
           }}
+          ref={addInputRef}
           aria-label="Name a part"
           placeholder="Name a part…"
           autoComplete="off"
@@ -456,6 +466,45 @@ export function Toolbar(props: {
                 checked={props.draftEnabled}
                 onChange={props.onToggleDraft}
               />
+              {/* Clear map lives here, not in the account popover where it
+                  used to sit — that popover only renders when signed in, so
+                  signed-out visitors (everyone arriving from the launch
+                  link) had no way to clear their map at all. */}
+              <div className="my-1 h-px" style={{ background: "var(--line)" }} />
+              {confirmClear ? (
+                <div className="px-2 py-1">
+                  <p className="pb-1.5 text-xs" style={{ color: "var(--ink-soft)" }}>
+                    Clear the whole map? You can undo this.
+                  </p>
+                  <div className="flex gap-1.5">
+                    <button
+                      className="flex-1 rounded-md px-2 py-1 text-xs"
+                      style={{ color: "var(--danger)", background: "var(--danger-bg)" }}
+                      onClick={() => {
+                        closePopovers();
+                        props.onClearMap();
+                      }}
+                    >
+                      Clear
+                    </button>
+                    <button
+                      className="flex-1 rounded-md px-2 py-1 text-xs"
+                      style={{ color: "var(--ink-soft)" }}
+                      onClick={() => setConfirmClear(false)}
+                    >
+                      Cancel
+                    </button>
+                  </div>
+                </div>
+              ) : (
+                <button
+                  className="w-full rounded-lg px-3 py-1.5 text-left text-xs hover:bg-black/5"
+                  style={{ color: "var(--ink-soft)" }}
+                  onClick={() => setConfirmClear(true)}
+                >
+                  Clear map
+                </button>
+              )}
             </div>
           )}
         </div>
@@ -558,41 +607,6 @@ export function Toolbar(props: {
                 >
                   Sign out
                 </button>
-                <div className="my-1 h-px" style={{ background: "var(--line)" }} />
-                {confirmClear ? (
-                  <div className="px-2 py-1">
-                    <p className="pb-1.5 text-xs" style={{ color: "var(--ink-soft)" }}>
-                      Clear the whole map? You can undo this.
-                    </p>
-                    <div className="flex gap-1.5">
-                      <button
-                        className="flex-1 rounded-md px-2 py-1 text-xs"
-                        style={{ color: "var(--danger)", background: "var(--danger-bg)" }}
-                        onClick={() => {
-                          closePopovers();
-                          props.onClearMap();
-                        }}
-                      >
-                        Clear
-                      </button>
-                      <button
-                        className="flex-1 rounded-md px-2 py-1 text-xs"
-                        style={{ color: "var(--ink-soft)" }}
-                        onClick={() => setConfirmClear(false)}
-                      >
-                        Cancel
-                      </button>
-                    </div>
-                  </div>
-                ) : (
-                  <button
-                    className="w-full rounded-lg px-3 py-1.5 text-left text-xs hover:bg-black/5"
-                    style={{ color: "var(--ink-soft)" }}
-                    onClick={() => setConfirmClear(true)}
-                  >
-                    Clear map
-                  </button>
-                )}
                 <div className="my-1 h-px" style={{ background: "var(--line)" }} />
                 {confirmDelete ? (
                   <div className="px-2 py-1">

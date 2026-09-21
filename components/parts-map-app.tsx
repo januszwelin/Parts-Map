@@ -2735,6 +2735,9 @@ function PartsMapApp() {
     setArrows([]);
     setSelectedId(null);
     setSelectedEdgeId(null);
+    // A blank canvas still called itself "Sample map" (or whatever was
+    // loaded last), which read as though the clear hadn't taken.
+    setMapTitle("Untitled map");
     // A cleared shelf starts fresh at its top-left slot again.
     spawnCountRef.current = 0;
     setNotice({

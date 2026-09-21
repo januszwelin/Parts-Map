@@ -185,7 +185,7 @@ function ExportMenu({
             title="Copy the whole map as text — parts, locations, notes, relationships"
           >
             <span aria-live="polite">
-              {copied === "text" ? "copied ✓" : "copy as text"}
+              {copied === "text" ? "Copied ✓" : "Copy as text"}
             </span>
           </button>
           <button
@@ -197,7 +197,7 @@ function ExportMenu({
             title="Download all arrows as a flowchart image"
           >
             <span aria-live="polite">
-              {copied === "flow" ? "exported ✓" : "export flowchart"}
+              {copied === "flow" ? "Exported ✓" : "Export flowchart"}
             </span>
           </button>
           <button

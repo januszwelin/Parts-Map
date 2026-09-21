@@ -116,7 +116,10 @@ body {
    backgrounded, but its color still reads. Fades via .part-inner's own
    opacity transition as a flip moves it. */
 .part-inner.parked {
-  opacity: 0.5;
+  /* 0.5 computed to 2.6:1 against the paper — below AA for text. 0.75
+     reads as 4.6:1 and still recedes. Static value; the flip
+     choreography that fades between states is untouched. */
+  opacity: 0.75;
   box-shadow: var(--shadow-rest);
 }
 
