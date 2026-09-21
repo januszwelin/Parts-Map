@@ -44,7 +44,12 @@ export const SHAPE_RADIUS: Record<Shape, string> = {
 export function locationDisplay(p: Part): string {
   const region = REGION_BY_KEY[p.location];
   if (!region) return p.location;
-  if (!p.offBody && p.depth === "back" && !region.isBack) {
+  // Via partIsBack, not p.depth: a bothViews limb can still be carrying
+  // depth:"back" from a drop made while facing the back, but it is no
+  // longer treated as a back part anywhere else — so the list, the editor
+  // and the text export must not go on calling it "Thigh right (back)"
+  // while the card sits on the front of the body.
+  if (partIsBack(p) && !region.isBack) {
     return `${region.label} (back)`;
   }
   return region.label;

@@ -754,6 +754,10 @@ function PartsMapApp() {
    *  actually re-runs the effect — bodyScale deliberately isn't a dep. */
   const autoPassRef = useRef(0);
   const autoPassPartsRef = useRef<Part[] | null>(null);
+  /** The pending follow-up. Held so it can be cancelled: an edit made
+   *  during the 700ms wait must not be followed by a pass the user never
+   *  asked for (and it must not fire after unmount). */
+  const autoChainTimerRef = useRef<number | null>(null);
   const [autoNonce, setAutoNonce] = useState(0);
   /** The scale the person last chose by hand — auto-space treats it as a
    *  floor when relaxing back, so it never undoes a deliberate setting. */
@@ -3343,7 +3347,11 @@ function PartsMapApp() {
            halfway. */
         if (growF > 1.02 && growF * 1.04 > 1.5 && autoPassRef.current < 2) {
           autoPassRef.current += 1;
-          window.setTimeout(() => {
+          if (autoChainTimerRef.current !== null) {
+            window.clearTimeout(autoChainTimerRef.current);
+          }
+          autoChainTimerRef.current = window.setTimeout(() => {
+            autoChainTimerRef.current = null;
             autoArmedRef.current = true;
             setAutoNonce((n) => n + 1);
           }, 700);
@@ -3369,7 +3377,13 @@ function PartsMapApp() {
         autoPassRef.current = 0;
       }
     }, 450);
-    return () => clearTimeout(timer);
+    return () => {
+      clearTimeout(timer);
+      if (autoChainTimerRef.current !== null) {
+        window.clearTimeout(autoChainTimerRef.current);
+        autoChainTimerRef.current = null;
+      }
+    };
   }, [
     parts,
     autoScale,
