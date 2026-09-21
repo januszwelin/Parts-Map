@@ -39,6 +39,7 @@
    `transform` rather than replacing it. */
 
 import { useLayoutEffect, type RefObject } from "react";
+import { useStore } from "@xyflow/react";
 import { CHROME_INSETS } from "@/lib/tuning";
 
 export function useViewportClamp(
@@ -49,10 +50,27 @@ export function useViewportClamp(
     /** False leaves the element exactly where its own styles put it, for
      *  a collapsed popover that doesn't need clamping. */
     enabled?: boolean;
+    /** True when the element lives INSIDE the zoom-scaled viewport (the
+     *  edge-label layer) rather than in screen space (a NodeToolbar,
+     *  which React Flow portals into the unscaled renderer). The rect is
+     *  always measured in screen px, so a correction applied in scaled
+     *  space has to be divided by the zoom or it lands short at small
+     *  zooms and overshoots above 1. */
+    scaled?: boolean;
   },
 ): void {
   const leftInset = opts?.leftInset ?? 0;
   const enabled = opts?.enabled ?? true;
+  const scaled = opts?.scaled ?? false;
+  /* Subscribing to the transform is what makes this correct during a pan.
+     The effect below has no dep array, but "runs on every render" only
+     helps if the component RE-renders — and a NodeToolbar's own store
+     update does not re-render `props.children`, whose element identity is
+     unchanged. Without this the clamp offset stuck: pan a clamped card
+     back to mid-screen and its editor stayed floating where the old
+     correction had put it. This subscription re-renders the caller on
+     every viewport change, and doubles as the zoom for `scaled`. */
+  const zoom = useStore((st) => st.transform[2]);
 
   /* No dependency array on purpose. The rect moves for reasons that do not
      make a clean dep list — the node moving, the viewport panning, a
@@ -94,6 +112,9 @@ export function useViewportClamp(
       dy = CHROME_INSETS.top - r.top;
     }
 
-    if (dx !== 0 || dy !== 0) el.style.translate = `${dx}px ${dy}px`;
+    if (dx !== 0 || dy !== 0) {
+      const k = scaled && zoom > 0 ? 1 / zoom : 1;
+      el.style.translate = `${dx * k}px ${dy * k}px`;
+    }
   });
 }

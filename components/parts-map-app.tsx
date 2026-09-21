@@ -102,7 +102,6 @@ import {
   setDraftEnabled,
   saveDraft,
   readDraftJson,
-  storedDraftHasParts,
   clearDraft,
 } from "@/lib/draft";
 import {
@@ -132,7 +131,7 @@ import {
   BodyOutline,
   AnchorConstellation,
 } from "@/components/body-outline";
-import { FigureCaption, PhoneViewToggle } from "@/components/figure-caption";
+import { ViewToggle } from "@/components/figure-caption";
 import { MobileEditSheet } from "@/components/part-editor";
 import { PartNode } from "@/components/part-node";
 import { FloatingEdge, ConnectionLine, ArrowEditSheet } from "@/components/floating-edge";
@@ -298,17 +297,18 @@ function PartsMapApp() {
    *  desktop and phone share one draft. */
   const [draft, setDraft] = useState("");
   const isPhone = useIsPhone();
-  /* Space-pan and the marquee fight each other in React Flow 12, and the
-     marquee wins. Holding Space does flip RF's internal panOnDrag to true
-     (panActivationKeyPressed || panOnDrag), but Pane's pointerdown runs in
-     the CAPTURE phase and starts a selection whenever
-     `selectionOnDrag && event.target === container && button === 0` — then
-     calls setPointerCapture, so d3-zoom never sees the drag and the canvas
-     doesn't move. RF stands selection down for its selectionKeyCode
-     (`panOnDrag: !selectionKeyPressed && panOnDrag`) but nothing does the
-     same for panActivationKeyCode, so we do it here. RF's own hook, so the
-     key matching matches its default exactly and it stays quiet while
-     you're typing in a field. */
+  /* Purely the cursor affordance. An earlier version of this also forced
+     selectionOnDrag off while Space was held, on the theory that the
+     marquee was stealing the drag — that was wrong: React Flow 12.11.1
+     already does it, at index.mjs:2098-2100
+     (`panOnDrag = panActivationKeyPressed || _panOnDrag`, then
+     `_selectionOnDrag = selectionOnDrag && panOnDrag !== true`), so the
+     extra term was a no-op. Space-pan is RF's own behaviour and needs no
+     help from us; what it did lack was any visible sign that the mode had
+     changed. NOTE: a running tour disables panning outright
+     (`panOnDrag={tourActive ? false : …}` and `panActivationKeyCode={null}`
+     below), so a tour left active is the one state in which Space-pan
+     genuinely cannot work. */
   const spacePanning = useKeyPress("Space");
   const reducedMotion = useReducedMotion();
   const isPhoneRef = useRef(false);
@@ -752,6 +752,7 @@ function PartsMapApp() {
    *  leaves cards still overlapping (see the pass below). The counter is
    *  scoped to one mutation via the parts reference, and the nonce is what
    *  actually re-runs the effect — bodyScale deliberately isn't a dep. */
+  const scalePrefTimerRef = useRef<number | null>(null);
   const autoPassRef = useRef(0);
   const autoPassPartsRef = useRef<Part[] | null>(null);
   /** The pending follow-up. Held so it can be cancelled: an edit made
@@ -2127,11 +2128,19 @@ function PartsMapApp() {
              flipping the undo label to "move". */
           const cur = partsRef.current.find((p) => p.id === ch.id);
           if (cur) {
+            /* Depth only counts where it can change what you see. On a
+               bothViews limb the card renders on the surface being shown
+               whatever depth it stores, so a re-resolve that only rewrites
+               depth moves it zero pixels — and would otherwise sail past
+               this guard and push an undo entry, which is the exact
+               symptom the guard exists to kill. */
+            const nearRegion = near ? REGION_BY_KEY[near.region.key] : undefined;
+            const depthCounts = !nearRegion?.bothViews;
             const unchanged =
               hit && near
                 ? !cur.offBody &&
                   cur.location === near.region.key &&
-                  cur.depth === near.depth
+                  (!depthCounts || cur.depth === near.depth)
                 : cur.offBody &&
                   cur.freePos.x === pos.x &&
                   cur.freePos.y === pos.y;
@@ -2335,10 +2344,10 @@ function PartsMapApp() {
         if (target?.locked) {
           haptic(3); // same refusal tick as a blocked drag
           setNotice({
-            text: "Locked — unlock it in its editor to delete it",
+            text: "Locked — unlock it first, then delete",
             key: noticeKey(),
           });
-          return;
+          return false;
         }
         const nm = target?.name;
         pushHistory(`delete:${id}`, nm ? `deleted “${nm}”` : "delete");
@@ -2354,6 +2363,7 @@ function PartsMapApp() {
         });
         // Removals free up room — let auto-space ease the body back.
         autoArmedRef.current = true;
+        return true;
       },
       duplicatePart: (id) => {
         const src = partsRef.current.find((p) => p.id === id);
@@ -2964,9 +2974,19 @@ function PartsMapApp() {
     cancelAnimationFrame(scaleRafRef.current);
     manualScaleRef.current = v;
     setBodyScale(v);
-    // Remember it as this device's starting point. A loaded map still
-    // carries — and still wins with — its own bodyScale.
-    setBodyScalePref(v);
+    /* Remember it as this device's starting point — but debounced. This
+       fires on every change event of a range input, i.e. once per step
+       while the thumb moves, and localStorage.setItem is a synchronous
+       main-thread write. Dozens of them per drag is not what the body
+       slider should feel like. A loaded map still carries — and still
+       wins with — its own bodyScale. */
+    if (scalePrefTimerRef.current !== null) {
+      window.clearTimeout(scalePrefTimerRef.current);
+    }
+    scalePrefTimerRef.current = window.setTimeout(() => {
+      scalePrefTimerRef.current = null;
+      setBodyScalePref(bodyScaleRef.current);
+    }, 400);
     markDirty();
   }, [markDirty]);
 
@@ -3065,14 +3085,14 @@ function PartsMapApp() {
   useEffect(() => {
     if (!draftEnabled || !dirtyRef.current) return;
     if (!draftRestoredRef.current) return;
-    const t = window.setTimeout(() => {
-      const doc = currentDoc();
-      // Never trade a real draft for an empty canvas. Belt-and-braces
-      // beside the ref above: between them, the only way the stored map
-      // is lost is the person explicitly clearing it.
-      if (doc.parts.length === 0 && storedDraftHasParts()) return;
-      saveDraft(doc);
-    }, 1200);
+    /* No empty-doc guard here. It looked like cheap insurance, but it
+       could not tell "state hasn't loaded yet" from "the user just
+       emptied the map" — so Clear map and deleting the last part were
+       never persisted, and the whole cleared map came back on the next
+       reload. draftRestoredRef above is the correct and sufficient
+       guard: it holds every write until the restore has had its turn,
+       after which an empty document is a real, intended empty document. */
+    const t = window.setTimeout(() => saveDraft(currentDoc()), 1200);
     return () => window.clearTimeout(t);
   }, [dirtyNonce, draftEnabled, currentDoc]);
 
@@ -3130,9 +3150,12 @@ function PartsMapApp() {
     const onBefore = (e: BeforeUnloadEvent) => {
       if (!dirtyRef.current) return;
       e.preventDefault();
-      // WebKit still gates the dialog on returnValue, so without this the
-      // guard is a no-op on Safari and iOS — the app's primary device.
-      e.returnValue = "";
+      /* A NON-EMPTY returnValue. Engines that still want the legacy signal
+         show the prompt when the cancel flag is set OR returnValue is not
+         the empty string — so assigning "" (the default) added exactly
+         nothing, which is the trap the previous attempt fell into. The
+         text itself is never displayed; browsers show their own. */
+      e.returnValue = "unsaved";
     };
     window.addEventListener("beforeunload", onBefore);
     return () => window.removeEventListener("beforeunload", onBefore);
@@ -3610,7 +3633,7 @@ function PartsMapApp() {
           // one-finger-pan untouched. A running tour (either layout) freezes
           // the stage: no pan/marquee, so a spotlighted anchor can't drift.
           panOnDrag={isPhone ? true : tourActive ? false : DESKTOP_PAN_BUTTONS}
-          selectionOnDrag={!isPhone && !tourActive && !spacePanning}
+          selectionOnDrag={!isPhone && !tourActive}
           selectionMode={SelectionMode.Partial}
           // A running tour closes every hardware pathway that would move or
           // mutate the stage out from under a spotlight (both layouts):
@@ -3674,20 +3697,6 @@ function PartsMapApp() {
               indicatorRef={indicatorRef}
               ringRef={ringRef}
             />
-            {/* The Front/Back control, printed under the figure's feet —
-                outside the pointer-events:none wrapper because it's the
-                one piece of the scene you can press. Desktop only: it is
-                anchored to the feet, so it pans off-screen, and `F` is the
-                desktop-only fallback. Phones get the screen-space
-                PhoneViewToggle below instead, which can't be panned away
-                and has finger-sized segments. */}
-            {!isPhone && (
-              <FigureCaption
-                bodyScale={bodyScale}
-                view={view}
-                onFlip={onFlipRequest}
-              />
-            )}
           </ViewportPortal>
           {/* Settings-gated minimap (desktop): stacks above the zoom pill;
               cards paint in their own colors, warm-paper mask. */}
@@ -3752,10 +3761,9 @@ function PartsMapApp() {
           onShare={() => openPhoneSheet("share")}
           onMore={() => openPhoneSheet("more")}
         />
-        {/* Reaching the back of the body is phone-critical and was
-            unreachable: the flow-anchored caption could be panned away and
-            its clicks were swallowed by the canvas above it. */}
-        <PhoneViewToggle view={view} onFlip={onFlipRequest} />
+        {/* Screen-space on every layout — see the note in
+            figure-caption.tsx for why this left the canvas. */}
+        <ViewToggle view={view} onFlip={onFlipRequest} />
         <PhoneQuickTools
           canUndo={canUndo}
           canRedo={canRedo}

@@ -126,7 +126,11 @@ body {
      the app uses. Static values; the flip choreography is untouched. */
   opacity: 0.75;
   filter: saturate(0.45);
+  /* The card's own border is rgba(58,55,51,0.08) — dashing 8% alpha
+     changes nothing perceptible, so the dashed cue needs a real colour
+     to land. */
   border-style: dashed !important;
+  border-color: var(--ink-faint) !important;
   box-shadow: var(--shadow-rest);
 }
 

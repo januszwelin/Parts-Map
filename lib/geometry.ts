@@ -236,7 +236,13 @@ export function derivePositions(
     // Co-located parts (same region + depth) fan out in a small
     // deterministic spiral — scaling alone can never separate parts
     // that sit on the same point.
-    const gk = `${p.location}:${p.depth}`;
+    /* Key on the surface it RENDERS on, not the depth it stores. Two
+       limb parts on one bothViews anchor — one dropped facing front, one
+       facing back — now draw at the same point in both views, so keying
+       on p.depth put each in its own group, gave both n=0, and stacked
+       them exactly. Auto-space can't rescue that either: dx=dy=0 makes
+       the required factor Infinity, which it skips. */
+    const gk = `${p.location}:${surface}`;
     const n = groupCount.get(gk) ?? 0;
     groupCount.set(gk, n + 1);
     if (n > 0) {

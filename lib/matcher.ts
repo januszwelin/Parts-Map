@@ -57,17 +57,35 @@ export function matchRegion(text: string): { key: string; depth: Depth } | null 
     if (normalize(r.label) === t) return finalize(r.key);
   }
 
-  /* 1b. Substring label match (longest label wins) — but on-body regions
-     get first refusal, and only then the off-body zones.
+  /* 1b. A bare zone word means the zone, not an on-body region that
+     merely mentions it. Matched on the WHOLE query only: "front" is the
+     space in front of you, but "front of neck" is the throat and must
+     still reach it. This sits here, ahead of the substring pass, because
+     the pass below would otherwise hand "front" to "Throat / front of
+     neck" and silently place the part on someone's throat. Kept as an
+     exact-equality list rather than synonyms: the synonym table matches
+     by substring, so an entry there would swallow "front of neck" too. */
+  const ZONE_WORDS: Record<string, string> = {
+    front: "off-front",
+    behind: "off-behind",
+    around: "off-surround",
+    surrounding: "off-surround",
+    above: "off-above",
+    below: "off-below",
+  };
+  if (ZONE_WORDS[t]) return finalize(ZONE_WORDS[t]);
+
+  /* 2. Substring label match (longest label wins), on-body regions first
+     and only then the off-body zones.
 
      Off-body labels are descriptive lists: "In front (face/chest/belly)"
      normalizes to "in front face/chest/belly", which CONTAINS "chest" and
      is longer than "upper chest center" — so longest-label-wins handed
      "chest" to a zone a metre in front of the body, and the synonym table
      (chest → upper-chest-center) never got a turn. "belly" went the same
-     way, and "face" survived only on a length tie. Ordering the passes
-     fixes that without making the zones unreachable: "in front" still
-     finds its zone, because no on-body label contains it. */
+     way. Ordering the passes fixes that without making the zones
+     unreachable: "in front" still finds its zone, because no on-body
+     label contains it. */
   let best: RegionDef | null = null;
   for (const offBodyPass of [false, true]) {
     for (const r of REGIONS) {
@@ -83,13 +101,13 @@ export function matchRegion(text: string): { key: string; depth: Depth } | null 
     if (best) return finalize(best.key);
   }
 
-  // 2. Synonym phrases, longest first.
+  // 3. Synonym phrases, longest first.
   const phrases = Object.keys(SYNONYMS).sort((a, b) => b.length - a.length);
   for (const phrase of phrases) {
     if (t.includes(phrase)) return finalize(SYNONYMS[phrase]);
   }
 
-  // 3. Token-overlap scoring against labels.
+  // 4. Token-overlap scoring against labels.
   const tokens = new Set(t.split(" "));
   let bestScore = 0;
   let bestKey: string | null = null;

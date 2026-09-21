@@ -886,8 +886,10 @@ export function MobileEditSheet({
                 <button
                   aria-label={`Confirm delete “${p.name}”`}
                   onClick={() => {
-                    api.deletePart(p.id);
-                    onClose();
+                    // Only dismiss on a real delete — a locked part is
+                    // refused, and closing here would hide the editor the
+                    // refusal tells you to unlock it in.
+                    if (api.deletePart(p.id)) onClose();
                   }}
                   className="min-h-11 shrink-0 rounded-lg px-3.5 text-xs transition-opacity active:opacity-75"
                   style={{ color: "var(--danger)", background: "var(--danger-bg)" }}

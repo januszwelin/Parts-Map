@@ -7,7 +7,9 @@ import type { Arrow, Depth, Part } from "@/lib/types";
  *  single parts array stays the only source of truth. */
 export type AppApi = {
   updatePart: (id: string, patch: Partial<Part>) => void;
-  deletePart: (id: string) => void;
+  /** Returns false when the part is locked and nothing was deleted, so a
+   *  caller doesn't close the editor the refusal message points at. */
+  deletePart: (id: string) => boolean;
   /** Clone a part as a free-floating (off-body) copy offset from the
    *  original, so it doesn't stack on the same anchor — ready to drag. */
   duplicatePart: (id: string) => void;

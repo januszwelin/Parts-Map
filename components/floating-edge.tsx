@@ -155,6 +155,9 @@ export function FloatingEdge({
     // The collapsed label pill is decorative and must stay on its arrow;
     // only the expanded popover needs rescuing.
     enabled: selected && !!data?.solo && !isPhone,
+    // EdgeLabelRenderer portals into .react-flow__edgelabel-renderer,
+    // which is a child of the scaled .react-flow__viewport.
+    scaled: true,
   });
 
   if (!sn || !tn) return null;

@@ -68,22 +68,6 @@ export function readDraftJson(): string | null {
   }
 }
 
-/** True when the stored draft holds at least one part. The save path uses
- *  this to refuse overwriting a real draft with an empty canvas — the
- *  failure that used to destroy the previous session on the first edit
- *  after a reload. Deliberately a raw shape check, not `parseMapJson`:
- *  this must stay cheap and must never throw on a stale schema. */
-export function storedDraftHasParts(): boolean {
-  const json = readDraftJson();
-  if (!json) return false;
-  try {
-    const doc = JSON.parse(json) as { parts?: unknown };
-    return Array.isArray(doc.parts) && doc.parts.length > 0;
-  } catch {
-    return false;
-  }
-}
-
 export function clearDraft(): void {
   if (typeof window === "undefined") return;
   try {

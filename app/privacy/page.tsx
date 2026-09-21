@@ -89,10 +89,10 @@ export default function PrivacyPage() {
               to your own device are yours to keep or delete. To remove the copy
               this browser keeps, turn off the local draft in Options or sign
               out — either one erases it immediately. Besides that draft, this
-              browser also remembers a few small settings (whether you&apos;ve
-              seen the welcome screen, and your scrolling and minimap
-              preferences); clearing the site&apos;s data in your browser
-              removes those.
+              browser also remembers a few small display settings (whether
+              you&apos;ve seen the welcome screen, and your scrolling,
+              minimap, body-size and auto-space preferences); clearing the
+              site&apos;s data in your browser removes those.
             </Section>
 
             <Section icon={<MailIcon />} title="Questions" last>
