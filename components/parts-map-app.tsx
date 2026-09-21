@@ -20,6 +20,7 @@ import React, {
 } from "react";
 import {
   ReactFlow,
+  useKeyPress,
   ReactFlowProvider,
   ViewportPortal,
   MiniMap,
@@ -297,6 +298,18 @@ function PartsMapApp() {
    *  desktop and phone share one draft. */
   const [draft, setDraft] = useState("");
   const isPhone = useIsPhone();
+  /* Space-pan and the marquee fight each other in React Flow 12, and the
+     marquee wins. Holding Space does flip RF's internal panOnDrag to true
+     (panActivationKeyPressed || panOnDrag), but Pane's pointerdown runs in
+     the CAPTURE phase and starts a selection whenever
+     `selectionOnDrag && event.target === container && button === 0` — then
+     calls setPointerCapture, so d3-zoom never sees the drag and the canvas
+     doesn't move. RF stands selection down for its selectionKeyCode
+     (`panOnDrag: !selectionKeyPressed && panOnDrag`) but nothing does the
+     same for panActivationKeyCode, so we do it here. RF's own hook, so the
+     key matching matches its default exactly and it stays quiet while
+     you're typing in a field. */
+  const spacePanning = useKeyPress("Space");
   const reducedMotion = useReducedMotion();
   const isPhoneRef = useRef(false);
   useEffect(() => {
@@ -3533,6 +3546,9 @@ function PartsMapApp() {
         }}
       >
         <ReactFlow
+          // Space-pan is otherwise invisible: the pointer keeps its
+          // ordinary arrow, so the mode change reads as nothing happening.
+          className={spacePanning ? "cursor-grab" : undefined}
           nodes={nodes}
           edges={edges}
           nodeTypes={nodeTypes}
@@ -3580,7 +3596,7 @@ function PartsMapApp() {
           // one-finger-pan untouched. A running tour (either layout) freezes
           // the stage: no pan/marquee, so a spotlighted anchor can't drift.
           panOnDrag={isPhone ? true : tourActive ? false : DESKTOP_PAN_BUTTONS}
-          selectionOnDrag={!isPhone && !tourActive}
+          selectionOnDrag={!isPhone && !tourActive && !spacePanning}
           selectionMode={SelectionMode.Partial}
           // A running tour closes every hardware pathway that would move or
           // mutate the stage out from under a spotlight (both layouts):
