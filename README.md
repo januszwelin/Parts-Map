@@ -1,36 +1,80 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# Parts Map
 
-## Getting Started
+A spatial canvas for Internal Family Systems (IFS) parts work: name your
+inner "parts," place each one on a body outline, and draw the
+relationships between them.
 
-First, run the development server:
+Next.js 16 (App Router, Turbopack) · React 19 · @xyflow/react 12 ·
+Tailwind 4 · BetterAuth · Neon Postgres via Drizzle.
+
+## Local development
 
 ```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+npm install
+cp .env.example .env.local   # then fill it in — see below
+npm run db:migrate           # apply the schema to your database
+npm run dev                  # http://localhost:3000
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+Other scripts: `npm run build`, `npm run lint`, `npm run db:generate`
+(new migration from `db/schema.ts`), `npm run db:studio`.
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+## Environment variables
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+`.env.local` is gitignored and must never be committed. The same
+variables go into the host's project settings for production.
 
-## Learn More
+| Variable | Required | Purpose |
+| --- | --- | --- |
+| `DATABASE_URL` | always | Neon Postgres connection string (use the **pooled** one). |
+| `BETTER_AUTH_SECRET` | always | Signs sessions. Generate with `node -e "console.log(require('crypto').randomBytes(32).toString('base64'))"`. |
+| `BETTER_AUTH_URL` | always | The origin the app actually runs on. BetterAuth validates the request Origin against it, so a stale value breaks sign-in. |
+| `RESEND_API_KEY` | production | Sends password-reset email. |
+| `EMAIL_FROM` | production | e.g. `Parts Map <noreply@mail.example.com>`. The domain must be verified in Resend first. |
+| `NEXT_PUBLIC_SITE_URL` | optional | Public origin for link-preview metadata, `robots.txt` and the sitemap. Falls back to the host's own production domain. Set it once a custom domain exists. No trailing slash. |
 
-To learn more about Next.js, take a look at the following resources:
+**The production build fails on purpose if `BETTER_AUTH_SECRET`,
+`RESEND_API_KEY` or `EMAIL_FROM` is missing** (`lib/auth.ts`). Password
+reset is the only account-recovery path in the app, so a deploy where it
+silently no-ops would lock people out of maps they cannot recover. Set
+the variables before the first build rather than removing the check.
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+Note that `BETTER_AUTH_URL` and `NEXT_PUBLIC_SITE_URL` hold the same
+origin in production but are not the same knob: the first is a security
+control, the second only shapes public metadata. Both must be set.
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+## Deploying
 
-## Deploy on Vercel
+The app is a standard Next.js project and needs no `vercel.json`.
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+1. Create the project and point it at this repository.
+2. Add every variable above to the production environment **before the
+   first build**.
+3. Provision a Neon database and run `npm run db:migrate` against it
+   (`drizzle/` holds the committed migrations).
+4. Deploy, then confirm `BETTER_AUTH_URL` matches the final origin — if
+   a custom domain is added later, update it and `NEXT_PUBLIC_SITE_URL`
+   and redeploy.
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+### Content Security Policy
+
+`next.config.ts` carries all security headers, including an enforced
+CSP. Two things to know before changing it:
+
+- `script-src` must keep `'unsafe-inline'`. Next 16 ships the RSC flight
+  payload as inline `<script>` tags, and `'self'` does not cover them —
+  tightening this blocks React hydration, and the symptom is a page that
+  looks perfectly correct but is completely inert.
+- `connect-src 'self'` is the one that matters most here: saved maps are
+  sensitive psychological material and cannot be sent to another origin.
+  Adding analytics, a font CDN or an embed means adding its source to
+  the policy, or it will silently fail to load.
+
+## Privacy posture
+
+Saved maps are sensitive. The deliberate choices: no autosave to
+anything but the user's own cloud maps, an opt-in local draft that is
+device-scoped and cleared on sign-out, `no-store` on all of `/api`,
+`spellCheck={false}` on every field holding the person's own words, and
+only `/sign-in` and `/privacy` are indexable. These are decisions, not
+defaults — check `app/privacy` before changing any of them.
