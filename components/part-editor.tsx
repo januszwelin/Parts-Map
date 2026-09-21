@@ -5,14 +5,8 @@
    popover + phone bottom sheet, sharing the name/note/location fields
    ════════════════════════════════════════════════════════════════════ */
 
-import React, {
-  useCallback,
-  useEffect,
-  useLayoutEffect,
-  useRef,
-  useState,
-} from "react";
-import { PALETTE, PALETTE_NAMES, CHROME_INSETS } from "@/lib/tuning";
+import React, { useCallback, useEffect, useRef, useState } from "react";
+import { PALETTE, PALETTE_NAMES } from "@/lib/tuning";
 import { REGION_BY_KEY } from "@/lib/regions";
 import type { Part } from "@/lib/types";
 import { locationDisplay, partSurface, FONT_SIZE_LABELS } from "@/lib/part-utils";
@@ -23,6 +17,7 @@ import {
   useArrowsList,
   useChromeInset,
 } from "@/hooks/use-app-api";
+import { useViewportClamp } from "@/hooks/use-viewport-clamp";
 import { LocationPicker } from "@/components/location-picker";
 import { BottomSheet } from "@/components/bottom-sheet";
 
@@ -385,43 +380,15 @@ export function EditPopover({ part }: { part: Part }) {
     dragRef.current = null;
   };
 
-  /* Keep the bar inside the box that's actually visible. React Flow places
-     a NodeToolbar purely from the node's flow position, so nothing stopped
-     it landing under the top toolbar, under the bottom chrome, or — the
-     reported bug — under the open parts panel, where its name field simply
-     could not be clicked. Same measure-and-correct shape as the arrow
-     popover in floating-edge.tsx: no dependency array (the rect moves for
-     reasons that aren't a clean dep list — the node moving, a sub-popover
-     resizing, the panel sliding), the applied clamp subtracted back out so
-     it reasons about the true position, and an unchanged-value bail-out so
-     it settles instead of oscillating. */
+  /* Keep the bar inside the box that's actually visible. React Flow
+     places a NodeToolbar purely from the node's flow position, so nothing
+     stopped it landing under the top toolbar, under the bottom chrome,
+     or under the open parts panel where its name field could not be
+     clicked. The hook owns `style.transform` from here on — see the note
+     in use-viewport-clamp.ts about why it writes the DOM rather than
+     state (the state version deadlocked on adding the first part). */
   const listInset = useChromeInset();
-  const [clamp, setClamp] = useState({ dx: 0, dy: 0 });
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  useLayoutEffect(() => {
-    const el = toolbarRef.current;
-    if (!el) return;
-    const r = el.getBoundingClientRect();
-    // visualViewport, not innerHeight — on iOS Safari the latter spans the
-    // area behind the collapsing bars.
-    const vv = window.visualViewport;
-    const winW = vv?.width ?? window.innerWidth;
-    const winH = vv?.height ?? window.innerHeight;
-    const left = r.left - clamp.dx;
-    const right = r.right - clamp.dx;
-    const top0 = r.top - clamp.dy;
-    const bottom0 = r.bottom - clamp.dy;
-    const insetL = CHROME_INSETS.side + listInset;
-    let dx = 0;
-    let dy = 0;
-    if (left < insetL) dx = insetL - left;
-    else if (right > winW - CHROME_INSETS.side)
-      dx = winW - CHROME_INSETS.side - right;
-    if (top0 < CHROME_INSETS.top) dy = CHROME_INSETS.top - top0;
-    else if (bottom0 > winH - CHROME_INSETS.bottom)
-      dy = winH - CHROME_INSETS.bottom - bottom0;
-    setClamp((prev) => (prev.dx === dx && prev.dy === dy ? prev : { dx, dy }));
-  });
+  useViewportClamp(toolbarRef, { leftInset: listInset });
 
   const chip = (active: boolean): React.CSSProperties => ({
     border: "1px solid var(--line)",
@@ -440,7 +407,7 @@ export function EditPopover({ part }: { part: Part }) {
       className="fade-in nodrag nopan nowheel flex items-center gap-1 rounded-2xl px-1.5 py-1.5"
       style={{
         ...cardStyle,
-        transform: `translate(${offset.dx + clamp.dx}px, ${offset.dy + clamp.dy}px)`,
+        transform: `translate(${offset.dx}px, ${offset.dy}px)`,
       }}
     >
       {/* drag grip */}

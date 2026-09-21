@@ -6,7 +6,7 @@
    connection line
    ════════════════════════════════════════════════════════════════════ */
 
-import { useLayoutEffect, useRef, useState } from "react";
+import { useRef, useState } from "react";
 import {
   Position,
   BaseEdge,
@@ -18,21 +18,14 @@ import {
   type ConnectionLineComponentProps,
 } from "@xyflow/react";
 import { pointOnRectSide, nearestCardinalSide } from "@/lib/geometry";
-import { ARROW_INK, CHROME_INSETS } from "@/lib/tuning";
+import { ARROW_INK } from "@/lib/tuning";
 import { cardStyle, panelStyle } from "@/lib/ui";
-import { useAppApi } from "@/hooks/use-app-api";
+import { useViewportClamp } from "@/hooks/use-viewport-clamp";
+import { useAppApi, useChromeInset } from "@/hooks/use-app-api";
 import { useIsCoarse, useIsPhone } from "@/hooks/use-media";
 import type { Arrow, HandleSide } from "@/lib/types";
 import { BottomSheet } from "@/components/bottom-sheet";
 import { useCommitOnDismiss } from "@/components/part-editor";
-
-/** Keep the selected-arrow popover clear of the toolbar/notice-pill chrome
- *  at the top and bottom of the screen — unlike the part editors, this
- *  popover is positioned purely from the edge's flow-space midpoint, so
- *  nothing previously stopped it landing under that chrome near the
- *  screen edges. Now shared with the part editor and fit-view via
- *  CHROME_INSETS, so the three can't drift apart. */
-const VIEWPORT_MARGIN = CHROME_INSETS;
 
 export type FloatingEdgeType = Edge<
   {
@@ -148,55 +141,20 @@ export function FloatingEdge({
     if (!selected) setConfirmDelete(false);
   }
 
-  // Nudge the popover back on-screen (and clear of the toolbar/notice-pill
-  // chrome) when its natural flow-space position would land it off the
-  // edge — the label pill itself stays put; only the expanded popover
-  // needs this, since it's the one that can overflow.
+  /* Keep the expanded popover clear of the toolbar/notice-pill chrome and
+     the open parts panel — it is positioned purely from the edge's
+     flow-space midpoint, so nothing else stops it landing underneath
+     them. Shares one hook with the part editor: this used the same
+     measure-subtract-setState shape, which deadlocked there on sub-pixel
+     values (React #185) and was a latent crash here too. The hook owns
+     `style.transform`; the style prop below carries only the base. */
   const popoverRef = useRef<HTMLDivElement>(null);
-  const [clamp, setClamp] = useState({ dx: 0, dy: 0 });
-  // Deliberately no dependency array: the popover's rect can shift for
-  // reasons that aren't a clean dependency list (confirm-mode toggling its
-  // size, the arrow's midpoint moving, a phone-size change) — this needs
-  // to re-measure after every render, not a specific set of props. The
-  // dx/dy-unchanged bail-outs below are what keep it from looping.
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  useLayoutEffect(() => {
-    if (!selected) {
-      // eslint-disable-next-line react-hooks/set-state-in-effect
-      setClamp((prev) => (prev.dx === 0 && prev.dy === 0 ? prev : { dx: 0, dy: 0 }));
-      return;
-    }
-    const el = popoverRef.current;
-    if (!el) return;
-    // The measured rect already includes whatever clamp is currently
-    // applied — subtract it back out so we're always reasoning about the
-    // popover's true (unclamped) flow-space position, or this would
-    // oscillate (correct, re-measure the corrected position as "fine",
-    // un-correct, repeat).
-    const r = el.getBoundingClientRect();
-    // Clamp against the *visible* viewport. On iOS Safari window.innerHeight
-    // spans the area behind the collapsing toolbar, so a popover clamped to it
-    // can sit under Safari's bars / off-screen; visualViewport is the actually
-    // visible box (falls back to window where it's unsupported). Offset is
-    // intentionally not applied — with body overflow hidden and no page
-    // pinch-zoom, getBoundingClientRect already shares this box's origin.
-    const vv = window.visualViewport;
-    const winW = vv?.width ?? window.innerWidth;
-    const winH = vv?.height ?? window.innerHeight;
-    const left = r.left - clamp.dx;
-    const right = r.right - clamp.dx;
-    const top0 = r.top - clamp.dy;
-    const bottom0 = r.bottom - clamp.dy;
-    const { top, bottom, side } = VIEWPORT_MARGIN;
-    let dx = 0;
-    let dy = 0;
-    if (left < side) dx = side - left;
-    else if (right > winW - side) dx = winW - side - right;
-    if (top0 < top) dy = top - top0;
-    else if (bottom0 > winH - bottom) {
-      dy = winH - bottom - bottom0;
-    }
-    setClamp((prev) => (prev.dx === dx && prev.dy === dy ? prev : { dx, dy }));
+  const listInset = useChromeInset();
+  useViewportClamp(popoverRef, {
+    leftInset: listInset,
+    // The collapsed label pill is decorative and must stay on its arrow;
+    // only the expanded popover needs rescuing.
+    enabled: selected && !!data?.solo && !isPhone,
   });
 
   if (!sn || !tn) return null;
@@ -267,7 +225,7 @@ export function FloatingEdge({
           <div
             className="nopan absolute"
             style={{
-              transform: `translate(-50%, -50%) translate(${labelX + clamp.dx}px, ${labelY + clamp.dy}px)`,
+              transform: `translate(-50%, -50%) translate(${labelX}px, ${labelY}px)`,
               pointerEvents: "all",
               // The label PILL stays under cards (the node layer paints
               // above the edge-label layer, deliberately) — but the
