@@ -24,6 +24,22 @@ if (process.env.NODE_ENV === "production" && !process.env.BETTER_AUTH_SECRET) {
   );
 }
 
+/* Same reasoning, for email. Password reset is the only account-recovery
+   path this app has. Unconfigured, better-auth still reports success to the
+   client ("check your inbox") and no mail is ever sent, so the failure is
+   invisible to both the user and the operator — people simply lose access
+   to maps they can't get back. Fail the boot instead of degrading silently.
+   lib/email.ts refuses to log the link in production as the second lock. */
+if (
+  process.env.NODE_ENV === "production" &&
+  (!process.env.RESEND_API_KEY || !process.env.EMAIL_FROM)
+) {
+  throw new Error(
+    "RESEND_API_KEY and EMAIL_FROM are required in production — without them " +
+      "password reset silently does nothing (set both in the deployment env).",
+  );
+}
+
 const baseURL = process.env.BETTER_AUTH_URL;
 
 export const auth = betterAuth({
@@ -37,6 +53,13 @@ export const auth = betterAuth({
   ...(baseURL ? { baseURL, trustedOrigins: [baseURL] } : {}),
   emailAndPassword: {
     enabled: true,
+    /* A reset must evict whoever else is holding a session. Reset is the
+       only recovery lever this app offers, so someone who senses their
+       account is compromised has exactly one move — and without this flag
+       better-auth leaves existing sessions alive for the rest of their
+       7-day rolling life, meaning the intruder keeps reading and rewriting
+       that person's maps *after* the victim did the right thing. */
+    revokeSessionsOnPasswordReset: true,
     // Delivery lives behind lib/email.ts: Resend when RESEND_API_KEY +
     // EMAIL_FROM are set, otherwise a server-side console.log of the link
     // so the flow stays fully testable locally with zero setup.
@@ -45,6 +68,13 @@ export const auth = betterAuth({
     },
   },
   user: {
+    /* Deleting an account cascades every saved map (maps.user_id ON DELETE
+       cascade) and there is no soft delete, no backup and no autosave by
+       design — it is the most destructive action in the app and it cannot
+       be undone. Called with no arguments, better-auth only requires a
+       session younger than freshAge (24h), so anyone with a few seconds on
+       an unlocked device could wipe someone's whole history. The UI passes
+       a password instead; see toolbar.tsx / phone-sheets.tsx. */
     deleteUser: {
       enabled: true,
     },

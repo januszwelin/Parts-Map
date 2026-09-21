@@ -200,6 +200,7 @@ export function MyMapsModal({
             }}
             placeholder="Save current map as…"
             enterKeyHint="go"
+            spellCheck={false}
             value={saveTitle}
             onChange={(e) => setSaveTitle(e.target.value)}
             onKeyDown={(e) => e.key === "Enter" && saveCurrent()}
@@ -289,6 +290,7 @@ export function MyMapsModal({
                     <input
                       autoFocus
                       enterKeyHint="done"
+                      spellCheck={false}
                       className="min-w-0 flex-1 rounded-lg px-3 py-2.5 text-sm outline-none"
                       style={{ border: "1px solid var(--line)", color: "var(--ink)" }}
                       value={renameText}
@@ -382,6 +384,7 @@ export function MyMapsModal({
             }}
             placeholder="Save current map as…"
             enterKeyHint="go"
+            spellCheck={false}
             value={saveTitle}
             onChange={(e) => setSaveTitle(e.target.value)}
             onKeyDown={(e) => e.key === "Enter" && saveCurrent()}
@@ -464,6 +467,7 @@ export function MyMapsModal({
                       <input
                         autoFocus
                         enterKeyHint="done"
+                        spellCheck={false}
                         className="w-full rounded-md px-1.5 py-0.5 text-sm outline-none"
                         style={{ border: "1px solid var(--line)", color: "var(--ink)" }}
                         value={renameText}

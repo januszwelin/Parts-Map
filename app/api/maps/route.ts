@@ -11,6 +11,10 @@ import { readCappedText } from "./read-body";
  *  belt and suspenders, since the server is the actual authority. */
 const MAX_BODY_BYTES = 1_000_000;
 
+/* Titles alone are disclosive — people name maps after what they're working
+   on. Same no-store reasoning as the single-map route. */
+const NO_STORE = { "Cache-Control": "private, no-store" } as const;
+
 /** List this user's maps — title/updatedAt only, never the doc itself
  *  (a "My maps" list has no reason to pull every map's full JSON). */
 export async function GET() {
@@ -36,7 +40,7 @@ export async function GET() {
     .from(maps)
     .where(eq(maps.userId, session.user.id))
     .orderBy(desc(maps.updatedAt));
-  return NextResponse.json(rows);
+  return NextResponse.json(rows, { headers: NO_STORE });
 }
 
 /** Save the current map as a new cloud map. */

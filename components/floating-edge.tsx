@@ -91,6 +91,8 @@ function ArrowLabelInput({
       placeholder="label — e.g. manages"
       maxLength={40}
       enterKeyHint="done"
+      // How this person's parts relate — stays on the device.
+      spellCheck={false}
       value={text}
       onChange={(e) => setText(e.target.value)}
       onBlur={commit}

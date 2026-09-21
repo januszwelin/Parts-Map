@@ -95,6 +95,11 @@ function NameField({ part, sheet }: { part: Part; sheet?: boolean }) {
       placeholder="name…"
       aria-label="Part name"
       enterKeyHint="done"
+      /* Chrome's enhanced spell check uploads field contents to Google.
+         A part's name is the person's own material — it doesn't leave the
+         device. (The search inputs already do this; the content fields
+         were missed.) */
+      spellCheck={false}
       data-part-name-input
       onChange={(e) => setText(e.target.value)}
       onBlur={commit}
@@ -142,6 +147,9 @@ function NoteField({ part, sheet }: { part: Part; sheet?: boolean }) {
       value={text}
       placeholder="note…"
       aria-label="Part note"
+      /* The tenderest field in the app — never sent to a cloud speller.
+         Trade-off: no red squiggles here. Deliberate. */
+      spellCheck={false}
       onChange={(e) => setText(e.target.value)}
       onBlur={commit}
       onKeyDown={(e) => e.stopPropagation()}

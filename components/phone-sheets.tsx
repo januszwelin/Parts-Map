@@ -21,6 +21,7 @@ import {
 } from "@/lib/exports";
 import { MIN_SCALE, MAX_SCALE } from "@/lib/tuning";
 import { authClient } from "@/lib/auth-client";
+import { clearDraft } from "@/lib/draft";
 import { BottomSheet } from "@/components/bottom-sheet";
 
 const stroke = {
@@ -152,6 +153,8 @@ export function RenameSheet({
             style={{ background: "rgba(255,255,255,0.7)", border: "1px solid var(--line)", color: "var(--ink)" }}
             placeholder="Untitled map"
             enterKeyHint="done"
+            // People name maps after what they're working on — keep it local.
+            spellCheck={false}
             value={text}
             onChange={(e) => setText(e.target.value)}
             onKeyDown={(e) => {
@@ -446,6 +449,7 @@ export function MoreSheet({
   const [confirmClear, setConfirmClear] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [deleteError, setDeleteError] = useState<string | null>(null);
+  const [deletePassword, setDeletePassword] = useState("");
 
   // Reset the account/clear confirm/error state whenever the sheet is put away.
   const wasOpen = useRef(open);
@@ -454,20 +458,31 @@ export function MoreSheet({
       setConfirmDelete(false);
       setConfirmClear(false);
       setDeleteError(null);
+      setDeletePassword("");
     }
     wasOpen.current = open;
   }, [open]);
 
+  /* Mirrors the desktop toolbar — sign-out has to take the in-memory map and
+     the device-scoped local draft with it, or the next person on this phone
+     is offered the previous person's map. */
+  const signOut = async () => {
+    await authClient.signOut();
+    clearDraft();
+    window.location.reload();
+  };
+
   const deleteAccount = async () => {
-    if (deleting) return;
+    if (deleting || !deletePassword) return;
     setDeleting(true);
     setDeleteError(null);
-    const { error } = await authClient.deleteUser();
+    const { error } = await authClient.deleteUser({ password: deletePassword });
     if (error) {
       setDeleting(false);
-      setDeleteError(error.message ?? "Couldn't delete — sign in again and retry.");
+      setDeleteError(error.message ?? "Couldn't delete — check your password.");
       return;
     }
+    clearDraft();
     window.location.reload();
   };
 
@@ -548,31 +563,54 @@ export function MoreSheet({
 
         {session ? (
           <>
-            <button className={row} style={{ color: "var(--ink-soft)" }} onClick={() => authClient.signOut()}>
+            <button className={row} style={{ color: "var(--ink-soft)" }} onClick={signOut}>
               Sign out
             </button>
             {confirmDelete ? (
               <div className="px-2 py-1.5">
                 <p className="pb-1.5 text-xs" style={{ color: "var(--ink-soft)" }}>
-                  Delete your account and all cloud maps?
+                  Delete your account and all cloud maps? This can&apos;t be undone.
                 </p>
+                {/* Irreversible and cascades every saved map — shouldn't rest
+                    on whoever is holding an unlocked phone. */}
+                <label
+                  htmlFor="delete-account-password-phone"
+                  className="block pb-1 text-xs"
+                  style={{ color: "var(--ink-soft)" }}
+                >
+                  Confirm your password
+                </label>
+                <input
+                  id="delete-account-password-phone"
+                  type="password"
+                  autoComplete="current-password"
+                  value={deletePassword}
+                  disabled={deleting}
+                  onChange={(e) => setDeletePassword(e.target.value)}
+                  className="mb-1.5 min-h-11 w-full rounded-lg px-2.5 text-sm outline-none"
+                  style={{
+                    background: "var(--canvas)",
+                    border: "1px solid var(--line)",
+                    color: "var(--ink)",
+                  }}
+                />
                 {deleteError && (
                   <p role="alert" className="pb-1.5 text-xs" style={{ color: "var(--danger)" }}>{deleteError}</p>
                 )}
                 <div className="flex gap-1.5">
                   <button
-                    className="flex-1 rounded-lg px-2 py-2 text-xs disabled:opacity-60"
+                    className="min-h-11 flex-1 rounded-lg px-2 py-2 text-xs disabled:opacity-60"
                     style={{ color: "var(--danger)", background: "var(--danger-bg)" }}
-                    disabled={deleting}
+                    disabled={deleting || !deletePassword}
                     onClick={deleteAccount}
                   >
                     {deleting ? "Deleting…" : "Delete"}
                   </button>
                   <button
-                    className="flex-1 rounded-lg px-2 py-2 text-xs"
+                    className="min-h-11 flex-1 rounded-lg px-2 py-2 text-xs"
                     style={{ color: "var(--ink-soft)" }}
                     disabled={deleting}
-                    onClick={() => { setConfirmDelete(false); setDeleteError(null); }}
+                    onClick={() => { setConfirmDelete(false); setDeleteError(null); setDeletePassword(""); }}
                   >
                     Cancel
                   </button>

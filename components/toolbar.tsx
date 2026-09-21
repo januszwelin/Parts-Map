@@ -10,6 +10,7 @@ import React, { useEffect, useRef, useState } from "react";
 import { MIN_SCALE, MAX_SCALE } from "@/lib/tuning";
 import { cardStyle, panelStyle } from "@/lib/ui";
 import { authClient } from "@/lib/auth-client";
+import { clearDraft } from "@/lib/draft";
 import { useIsPhone } from "@/hooks/use-media";
 
 /** Curved arrow — mirrored for redo. The only visible Undo/Redo affordance
@@ -198,24 +199,37 @@ export function Toolbar(props: {
   const [confirmClear, setConfirmClear] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [deleteError, setDeleteError] = useState<string | null>(null);
+  const [deletePassword, setDeletePassword] = useState("");
   const isPhone = useIsPhone();
   const { data: session } = authClient.useSession();
+  /* Signing out has to take the map with it. The canvas keeps its parts in
+     memory and the opt-in draft keeps a copy in this device's localStorage,
+     and neither is scoped to an account — so without this, the next person
+     to open the app on a shared or family device still sees the previous
+     person's map, and is offered it back by the draft-restore prompt.
+     Reloading is what clears the in-memory state; clearDraft handles disk. */
+  const signOut = async () => {
+    await authClient.signOut();
+    clearDraft();
+    window.location.reload();
+  };
   const deleteAccount = async () => {
-    if (deleting) return;
+    if (deleting || !deletePassword) return;
     setDeleting(true);
     setDeleteError(null);
     // BetterAuth's client resolves with { error } instead of throwing —
     // reloading unconditionally would tell the person their account was
-    // deleted when it wasn't (e.g. a stale session needing a fresh
-    // sign-in). Only a confirmed success reloads.
-    const { error } = await authClient.deleteUser();
+    // deleted when it wasn't (e.g. a wrong password). Only a confirmed
+    // success reloads.
+    const { error } = await authClient.deleteUser({ password: deletePassword });
     if (error) {
       setDeleting(false);
-      setDeleteError(
-        error.message ?? "Couldn't delete — sign in again and retry.",
-      );
+      setDeleteError(error.message ?? "Couldn't delete — check your password.");
       return;
     }
+    // The cloud maps are gone; the local draft would otherwise survive the
+    // deletion the privacy note says removes them.
+    clearDraft();
     window.location.reload();
   };
   const submit = () => {
@@ -539,7 +553,7 @@ export function Toolbar(props: {
                   style={{ color: "var(--ink-soft)" }}
                   onClick={() => {
                     setAccountOpen(false);
-                    authClient.signOut();
+                    signOut();
                   }}
                 >
                   Sign out
@@ -583,8 +597,33 @@ export function Toolbar(props: {
                 {confirmDelete ? (
                   <div className="px-2 py-1">
                     <p className="pb-1.5 text-xs" style={{ color: "var(--ink-soft)" }}>
-                      Delete your account and all cloud maps?
+                      Delete your account and all cloud maps? This can&apos;t be
+                      undone.
                     </p>
+                    {/* An irreversible action that cascades every saved map
+                        shouldn't rest on whoever happens to be holding an
+                        unlocked device. */}
+                    <label
+                      htmlFor="delete-account-password"
+                      className="block pb-1 text-xs"
+                      style={{ color: "var(--ink-soft)" }}
+                    >
+                      Confirm your password
+                    </label>
+                    <input
+                      id="delete-account-password"
+                      type="password"
+                      autoComplete="current-password"
+                      value={deletePassword}
+                      disabled={deleting}
+                      onChange={(e) => setDeletePassword(e.target.value)}
+                      className="mb-1.5 w-full rounded-md px-2 py-1 text-xs outline-none"
+                      style={{
+                        background: "var(--canvas)",
+                        border: "1px solid var(--line)",
+                        color: "var(--ink)",
+                      }}
+                    />
                     {deleteError && (
                       <p role="alert" className="pb-1.5 text-xs" style={{ color: "var(--danger)" }}>
                         {deleteError}
@@ -594,7 +633,7 @@ export function Toolbar(props: {
                       <button
                         className="flex-1 rounded-md px-2 py-1 text-xs disabled:opacity-60"
                         style={{ color: "var(--danger)", background: "var(--danger-bg)" }}
-                        disabled={deleting}
+                        disabled={deleting || !deletePassword}
                         onClick={deleteAccount}
                       >
                         {deleting ? "Deleting…" : "Delete"}
@@ -606,6 +645,7 @@ export function Toolbar(props: {
                         onClick={() => {
                           setConfirmDelete(false);
                           setDeleteError(null);
+                          setDeletePassword("");
                         }}
                       >
                         Cancel

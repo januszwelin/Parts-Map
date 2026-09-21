@@ -17,6 +17,14 @@ function badId(id: string) {
   return !UUID_RE.test(id);
 }
 
+/* A map body is the most sensitive payload this app moves. With no cache
+   directives at all, a 200 is heuristically cacheable, so the full doc can
+   settle into the on-disk HTTP cache of whatever computer it was opened on
+   and outlive signing out — the same shared-device remanence the sign-out
+   handler now guards against. `private` keeps it out of any shared proxy,
+   `no-store` keeps it off disk entirely. */
+const NO_STORE = { "Cache-Control": "private, no-store" } as const;
+
 export async function GET(
   _request: Request,
   { params }: { params: Promise<{ id: string }> },
@@ -32,7 +40,7 @@ export async function GET(
     .from(maps)
     .where(and(eq(maps.id, id), eq(maps.userId, session.user.id)));
   if (!row) return NextResponse.json({ error: "Not found" }, { status: 404 });
-  return NextResponse.json(row);
+  return NextResponse.json(row, { headers: NO_STORE });
 }
 
 /** Rename and/or overwrite a map's doc. Either field may be omitted. */
@@ -76,7 +84,7 @@ export async function PUT(
     .where(and(eq(maps.id, id), eq(maps.userId, session.user.id)))
     .returning({ id: maps.id, title: maps.title, updatedAt: maps.updatedAt });
   if (!row) return NextResponse.json({ error: "Not found" }, { status: 404 });
-  return NextResponse.json(row);
+  return NextResponse.json(row, { headers: NO_STORE });
 }
 
 export async function DELETE(
