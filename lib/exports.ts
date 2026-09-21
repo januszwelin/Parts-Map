@@ -6,7 +6,7 @@
 import type { Arrow, Part, Depth } from "@/lib/types";
 import type { XYPosition } from "@xyflow/react";
 import { BODY_H, BODY_W, ARROW_INK } from "@/lib/tuning";
-import { derivePositions, rectEdgePoint } from "@/lib/geometry";
+import { derivePositions, partParked, rectEdgePoint } from "@/lib/geometry";
 import { BODY_PATHS, BODY_BACK_DETAIL } from "@/lib/body-paths";
 import {
   FONT_PX,
@@ -498,9 +498,7 @@ function mapSvg(
   const posMap = derivePositions(parts, bodyScale, view);
   // Only the shown surface: off-body cards plus on-body cards whose surface
   // is the active view (parked cards are omitted from the snapshot).
-  const shown = parts.filter(
-    (p) => p.offBody || (partIsBack(p) ? "back" : "front") === view,
-  );
+  const shown = parts.filter((p) => !partParked(p, view));
   const cards: MapCard[] = shown.map((p) => {
     const pos = posMap.get(p.id) ?? { x: 0, y: 0 };
     const px = FONT_PX[p.fontSize];

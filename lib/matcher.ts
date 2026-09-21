@@ -52,19 +52,36 @@ export function matchRegion(text: string): { key: string; depth: Depth } | null 
     return { key, depth: "front" };
   };
 
-  // 1. Exact / substring label match (longest label wins).
-  let best: RegionDef | null = null;
+  // 1a. Exact label match, across every region.
   for (const r of REGIONS) {
-    const label = normalize(r.label);
-    if (label === t) return finalize(r.key);
-    if (
-      (t.includes(label) || label.includes(t)) &&
-      (!best || label.length > normalize(best.label).length)
-    ) {
-      best = r;
-    }
+    if (normalize(r.label) === t) return finalize(r.key);
   }
-  if (best) return finalize(best.key);
+
+  /* 1b. Substring label match (longest label wins) — but on-body regions
+     get first refusal, and only then the off-body zones.
+
+     Off-body labels are descriptive lists: "In front (face/chest/belly)"
+     normalizes to "in front face/chest/belly", which CONTAINS "chest" and
+     is longer than "upper chest center" — so longest-label-wins handed
+     "chest" to a zone a metre in front of the body, and the synonym table
+     (chest → upper-chest-center) never got a turn. "belly" went the same
+     way, and "face" survived only on a length tie. Ordering the passes
+     fixes that without making the zones unreachable: "in front" still
+     finds its zone, because no on-body label contains it. */
+  let best: RegionDef | null = null;
+  for (const offBodyPass of [false, true]) {
+    for (const r of REGIONS) {
+      if (!!r.offBody !== offBodyPass) continue;
+      const label = normalize(r.label);
+      if (
+        (t.includes(label) || label.includes(t)) &&
+        (!best || label.length > normalize(best.label).length)
+      ) {
+        best = r;
+      }
+    }
+    if (best) return finalize(best.key);
+  }
 
   // 2. Synonym phrases, longest first.
   const phrases = Object.keys(SYNONYMS).sort((a, b) => b.length - a.length);

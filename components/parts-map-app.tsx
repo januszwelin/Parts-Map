@@ -84,6 +84,8 @@ import {
   easeInOutCubic,
   easeOutCubic,
   derivePositions,
+  partParked,
+  partShownSurface,
 } from "@/lib/geometry";
 import {
   matchRegion,
@@ -927,10 +929,13 @@ function PartsMapApp() {
       if (!el) return;
       const p = partsRef.current.find((q) => q.id === id);
       if (!p) return;
-      // Reveal a hidden-surface part by first flipping to its side.
-      const surface = partSurface(p);
-      if (!p.offBody && surface !== viewRef.current) flipView(surface);
-      const shown = p.offBody ? viewRef.current : surface;
+      // Reveal a hidden-surface part by first flipping to its side. A
+      // bothViews limb is never parked, so it needs no flip — it is
+      // already on the body in whichever view is up.
+      const parked = partParked(p, viewRef.current);
+      if (parked) flipView(partSurface(p));
+      // The view we'll be looking at once any flip lands.
+      const shown = parked ? partSurface(p) : viewRef.current;
       const pos = p.offBody
         ? p.freePos
         : derivePositions(partsRef.current, bodyScaleRef.current, shown).get(id);
@@ -1820,7 +1825,10 @@ function PartsMapApp() {
         const ownRegion =
           part && !part.offBody ? REGION_BY_KEY[part.location] : undefined;
         if (part && ownRegion && !ownRegion.offBody) {
-          const surface = partSurface(part);
+          // The surface it RENDERS on, so the seeded target matches what a
+          // re-drop here would resolve to (a bothViews limb dropped in
+          // back view resolves to depth "back").
+          const surface = partShownSurface(part, viewRef.current);
           centerRef.current.seedSnapped = true;
           lastTargetRef.current = {
             target: { kind: "region", key: part.location, depth: surface },
@@ -3205,11 +3213,10 @@ function PartsMapApp() {
       autoArmedRef.current = false;
       const onBody = partsRef.current.filter((p) => {
         const r = REGION_BY_KEY[p.location];
-        // Only the shown surface's cards are on the body; parked ones (in
-        // the side lanes) don't count toward crowding.
-        return (
-          !p.offBody && r && !r.offBody && partSurface(p) === viewRef.current
-        );
+        // Only cards actually on the body count toward crowding; parked
+        // ones (in the side lanes) don't. bothViews limbs are on the body
+        // in either view, so partParked is the test, not the surface.
+        return !p.offBody && r && !r.offBody && !partParked(p, viewRef.current);
       });
       const cur = bodyScaleRef.current;
       const floor = Math.max(MIN_SCALE, manualScaleRef.current);
@@ -3332,7 +3339,7 @@ function PartsMapApp() {
     return parts.map((p) => {
       const md = measuredDims.get(p.id);
       // On-body but on the hidden surface → resting in a side lane.
-      const parked = !p.offBody && partSurface(p) !== view;
+      const parked = partParked(p, view);
       return {
         id: p.id,
         type: "part" as const,

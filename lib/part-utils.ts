@@ -6,8 +6,20 @@ import { REGION_BY_KEY } from "@/lib/regions";
 import type { Depth, FontSize, Part, Shape } from "@/lib/types";
 
 export const regionLabel = (key: string) => REGION_BY_KEY[key]?.label ?? key;
-export const partIsBack = (p: Part) =>
-  !p.offBody && (p.depth === "back" || !!REGION_BY_KEY[p.location]?.isBack);
+
+/** Is this part on the back of the body? A `bothViews` region — a limb, a
+ *  hip, the silhouette's sides — is the same place seen from either side,
+ *  so it is never "the back of" anything, whatever depth a drop happened
+ *  to record. Without this, dropping on a thigh while looking at the back
+ *  stamped depth:"back" on it (nearestTarget assigns depth from whichever
+ *  snap set matched), and the card then wore a back tag and read as
+ *  "Thigh right (back)" while sitting on the front body. */
+export const partIsBack = (p: Part) => {
+  if (p.offBody) return false;
+  const region = REGION_BY_KEY[p.location];
+  if (region?.bothViews) return false;
+  return p.depth === "back" || !!region?.isBack;
+};
 
 /** Which body surface the part sits on. */
 export const partSurface = (p: Part): Depth =>

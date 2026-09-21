@@ -217,10 +217,19 @@ export function derivePositions(
       out.set(p.id, p.freePos);
       continue;
     }
-    const surface = partSurface(p);
+    // A `bothViews` region — a limb, a hip, the silhouette's edges — is
+    // the same place seen from either side, so it renders on the surface
+    // you're LOOKING at and simply mirrors. Consulting partSurface here
+    // instead parked a thigh part in the side lane the moment you flipped
+    // to the back, while body-outline.tsx went on drawing its magnet dot
+    // on the thigh — so the dot and the card disagreed, and dropping on
+    // that dot gave the same region two different homes.
+    const surface = partShownSurface(p, view);
     let pos = anchorToFlow(region, surface, bodyScale);
     // Hidden surface: rest at the nearest side edge, aligned to the part's
     // body height, so a view flip glides it straight back to its point.
+    // (The side is deliberately taken from the part's own surface, not the
+    // shown one — that's what keeps the glide home short and straight.)
     if (surface !== view) {
       pos = { x: (pos.x >= 0 ? 1 : -1) * edgeX, y: pos.y };
     }
@@ -241,6 +250,30 @@ export function derivePositions(
     out.set(p.id, pos);
   }
   return out;
+}
+
+/** The body surface a part actually renders on in the given view. That is
+ *  its own surface, except for a `bothViews` region — the same place from
+ *  either side — which always renders on the surface being shown, and so
+ *  mirrors rather than parking. */
+export function partShownSurface(p: Part, view: Depth): Depth {
+  if (!p.offBody && REGION_BY_KEY[p.location]?.bothViews) return view;
+  return partSurface(p);
+}
+
+/** Does this card rest in a side park lane rather than on the body? Only
+ *  a part whose home surface is currently hidden parks. `bothViews`
+ *  regions never do — they are the same place from either side, so they
+ *  mirror onto the shown surface instead.
+ *
+ *  The canvas positions, the faded `.parked` styling and the PNG export
+ *  all have to agree about this, and each used to test it for itself.
+ *  One predicate, derived the same way `derivePositions` derives it. */
+export function partParked(p: Part, view: Depth): boolean {
+  if (p.offBody) return false;
+  const region = REGION_BY_KEY[p.location];
+  if (!region || region.offBody) return false;
+  return partShownSurface(p, view) !== view;
 }
 
 export const easeOutBack = (t: number, s = 1.15) => {
