@@ -94,7 +94,7 @@ export function ResetPasswordForm() {
             <Link
               href="/sign-in"
               className="mt-4 block w-full rounded-xl px-4 py-2.5 text-center text-sm text-white transition-opacity hover:opacity-90"
-              style={{ background: "var(--accent)" }}
+              style={{ background: "var(--accent-strong)" }}
             >
               Sign in
             </Link>
@@ -109,6 +109,7 @@ export function ResetPasswordForm() {
                 className="rounded-lg px-3 py-2 text-sm outline-none disabled:opacity-60"
                 style={inputStyle}
                 type="password"
+                aria-label="New password"
                 placeholder="New password"
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
@@ -123,6 +124,7 @@ export function ResetPasswordForm() {
                 className="rounded-lg px-3 py-2 text-sm outline-none disabled:opacity-60"
                 style={inputStyle}
                 type="password"
+                aria-label="Confirm new password"
                 placeholder="Confirm new password"
                 value={confirm}
                 onChange={(e) => setConfirm(e.target.value)}
@@ -143,7 +145,7 @@ export function ResetPasswordForm() {
               type="submit"
               disabled={busy}
               className="mt-4 flex w-full items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-sm text-white transition-opacity hover:opacity-90 disabled:opacity-60"
-              style={{ background: "var(--accent)" }}
+              style={{ background: "var(--accent-strong)" }}
             >
               {busy && <Spinner />}
               {busy ? "Setting new password…" : "Set new password"}

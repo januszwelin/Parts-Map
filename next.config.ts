@@ -122,6 +122,8 @@ const apiCacheHeaders = [
 ];
 
 const nextConfig: NextConfig = {
+  // Nothing gains from announcing the framework in a header.
+  poweredByHeader: false,
   async headers() {
     return [
       { source: "/:path*", headers: securityHeaders },

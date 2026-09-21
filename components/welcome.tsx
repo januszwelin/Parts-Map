@@ -88,7 +88,7 @@ export function WelcomeModal({
         <div className="mt-4 flex flex-col gap-2">
           <button
             className="min-h-11 rounded-xl px-4 py-2.5 text-sm text-white transition-opacity hover:opacity-90"
-            style={{ background: "var(--accent)" }}
+            style={{ background: "var(--accent-strong)" }}
             onClick={onStartTour}
           >
             Show me around
