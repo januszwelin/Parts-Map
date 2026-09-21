@@ -145,11 +145,14 @@ export const PartNode = memo(function PartNode({
             its full intrinsic width and spilled out of the card across its
             neighbours (nothing clips it: .part-inner has no overflow).
             min-w-0 lets it shrink, overflow-wrap:anywhere breaks a long
-            token, and the clamp stops a wall of text swallowing the card —
-            matching what the PNG export already did with its own
-            measure-and-ellipsize pass. */}
+            token, and the 2-line clamp stops a wall of text swallowing the
+            card. Two rather than three deliberately: card heights feed
+            auto-space's crowding maths, and the taller a card can get the
+            further the body has to grow to clear it — at three lines a long
+            name could still bury its neighbour. The PNG export already
+            did the equivalent with its own measure-and-ellipsize pass. */}
         <span
-          className="pointer-events-none line-clamp-3 min-w-0 max-w-full [overflow-wrap:anywhere]"
+          className="pointer-events-none line-clamp-2 min-w-0 max-w-full [overflow-wrap:anywhere]"
         >
           {part.name}
         </span>

@@ -17,7 +17,12 @@ export function sampleMap(): MapDoc {
   const child = newId("part");
   const protector = newId("part");
   const watcher = newId("part");
-  const offRight = { x: BODY_W * 1.35, y: BODY_H * 0.08 };
+  /* fitAll frames SINGLE_SCENE_W/2 = 440 flow units. At BODY_W*1.35 (621)
+     the Watcher fell outside that box, widening the framed extent to ~741
+     and costing roughly 40% of the zoom — on a phone the whole example
+     shrank until the labels were unreadable. 0.62 clears the body edge
+     (230) and stays inside the frame. */
+  const offRight = { x: BODY_W * 0.62, y: BODY_H * 0.08 };
   return {
     version: 1,
     parts: [

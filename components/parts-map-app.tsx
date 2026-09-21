@@ -735,6 +735,13 @@ function PartsMapApp() {
   const scaleRafRef = useRef(0);
   const resizingRef = useRef<string | null>(null);
   const autoArmedRef = useRef(false);
+  /** Auto-space chains up to two extra passes when its per-pass growth cap
+   *  leaves cards still overlapping (see the pass below). The counter is
+   *  scoped to one mutation via the parts reference, and the nonce is what
+   *  actually re-runs the effect — bodyScale deliberately isn't a dep. */
+  const autoPassRef = useRef(0);
+  const autoPassPartsRef = useRef<Part[] | null>(null);
+  const [autoNonce, setAutoNonce] = useState(0);
   /** The scale the person last chose by hand — auto-space treats it as a
    *  floor when relaxing back, so it never undoes a deliberate setting. */
   const manualScaleRef = useRef(1);
@@ -3234,6 +3241,13 @@ function PartsMapApp() {
         return;
       }
       autoArmedRef.current = false;
+      /* A chain belongs to one mutation: if the parts array itself
+         changed, this is a new situation rather than a continuation. */
+      if (autoPassPartsRef.current !== partsRef.current) {
+        autoPassPartsRef.current = partsRef.current;
+        autoPassRef.current = 0;
+      }
+      const chained = autoPassRef.current > 0;
       const onBody = partsRef.current.filter((p) => {
         const r = REGION_BY_KEY[p.location];
         // Only cards actually on the body count toward crowding; parked
@@ -3307,8 +3321,27 @@ function PartsMapApp() {
       }
       if (target !== null && Math.abs(target - cur) > 0.01) {
         animateBodyScale(target);
+        /* One pass is capped at 1.5x so a single drop can never double the
+           body. When that cap bites, the crowding is NOT cleared — and a
+           two-line card can need ~2.4x, which is how a tall card ended up
+           sitting on top of its neighbour. Chain a bounded follow-up once
+           the 650ms tween has landed (measuring mid-tween would read an
+           intermediate scale), so it converges instead of stopping
+           halfway. */
+        if (growF > 1.02 && growF * 1.04 > 1.5 && autoPassRef.current < 2) {
+          autoPassRef.current += 1;
+          window.setTimeout(() => {
+            autoArmedRef.current = true;
+            setAutoNonce((n) => n + 1);
+          }, 700);
+        } else {
+          autoPassRef.current = 0;
+        }
         const pct = Math.round((target / cur - 1) * 100);
-        if (pct !== 0) {
+        // A chained pass rides the notice the first one already put up —
+        // three pills in a row for one drop would be noise, and that
+        // first notice's Undo still restores the pre-chain scale.
+        if (pct !== 0 && !chained) {
           setNotice({
             text:
               pct > 0
@@ -3319,6 +3352,8 @@ function PartsMapApp() {
             ttlMs: 8000,
           });
         }
+      } else {
+        autoPassRef.current = 0;
       }
     }, 450);
     return () => clearTimeout(timer);
@@ -3329,6 +3364,7 @@ function PartsMapApp() {
     dragOverride,
     rf,
     animateBodyScale,
+    autoNonce,
   ]);
 
   /* The notice pill quietly excuses itself. */
@@ -3926,6 +3962,11 @@ function PartsMapApp() {
                click away under Help / Welcome. */
             applyLoadedDoc(sampleMap());
             setMapTitle("Sample map");
+            // startTour used to do this on its way past (it set
+            // welcomeOpen false + welcomeSeen), so dropping the tour
+            // dropped the dismissal too and left the modal sitting over
+            // the sample map. "Start blank" calls the same thing.
+            closeWelcome();
           }}
         />
         {/* Hidden while the wrong surface covers its anchor — see

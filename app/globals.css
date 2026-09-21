@@ -116,10 +116,17 @@ body {
    backgrounded, but its color still reads. Fades via .part-inner's own
    opacity transition as a flip moves it. */
 .part-inner.parked {
-  /* 0.5 computed to 2.6:1 against the paper — below AA for text. 0.75
-     reads as 4.6:1 and still recedes. Static value; the flip
-     choreography that fades between states is untouched. */
+  /* Opacity alone can't carry this. 0.5 read as properly "set aside" but
+     computed to 2.6:1 against the paper — below AA for the name. 0.75
+     clears AA at 4.6:1 but barely reads as dimmed at all, which is how a
+     parked card ended up looking like an ordinary card that had wandered
+     off the body. So: keep the accessible opacity and carry the recession
+     on channels that don't touch text contrast — the colour drains out
+     and the edge goes dashed, the same "not placed" language the rest of
+     the app uses. Static values; the flip choreography is untouched. */
   opacity: 0.75;
+  filter: saturate(0.45);
+  border-style: dashed !important;
   box-shadow: var(--shadow-rest);
 }
 
