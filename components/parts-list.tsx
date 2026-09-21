@@ -209,7 +209,7 @@ function ExportMenu({
             title="Download the body map, with every part in its real position"
           >
             <span aria-live="polite">
-              {copied === "map" ? "exported ✓" : "export map image"}
+              {copied === "map" ? "Exported ✓" : "Export map image"}
             </span>
           </button>
           {showJson && (

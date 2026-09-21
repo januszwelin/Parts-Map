@@ -214,12 +214,18 @@ export function CreateSheet({
     }
   }, [open]);
 
+  const [nameError, setNameError] = useState(false);
   const submit = () => {
     const n = nameValue.trim();
     if (!n) {
+      // Refocusing alone said nothing — name the problem, and mark the
+      // field invalid so it reaches assistive tech too.
+      setNameError(true);
+      onNameChange("");
       inputRef.current?.focus();
       return;
     }
+    setNameError(false);
     onAdd(n);
   };
 
@@ -241,12 +247,17 @@ export function CreateSheet({
             ref={inputRef}
             data-tour="create-name"
             className="min-w-0 flex-1 rounded-xl px-3 py-2.5 text-sm outline-none"
-            style={{ background: "rgba(255,255,255,0.7)", border: "1px solid var(--line)", color: "var(--ink)" }}
+            style={{ background: "rgba(255,255,255,0.7)", border: `1px solid ${nameError ? "var(--danger)" : "var(--line)"}`, color: "var(--ink)" }}
             placeholder="Name a part…"
             autoComplete="off"
             enterKeyHint="go"
+            aria-invalid={nameError || undefined}
+            aria-describedby={nameError ? "create-part-error" : undefined}
             value={nameValue}
-            onChange={(e) => onNameChange(e.target.value)}
+            onChange={(e) => {
+              if (nameError) setNameError(false);
+              onNameChange(e.target.value);
+            }}
             onKeyDown={(e) => e.key === "Enter" && submit()}
           />
           <button
@@ -258,9 +269,21 @@ export function CreateSheet({
             Add
           </button>
         </div>
-        <p className="pb-3 text-center text-[11px]" style={{ color: "var(--ink-faint)" }}>
-          It appears on the board — drag it onto the body.
-        </p>
+        {/* Same slot as the hint, so saying so costs no reflow. */}
+        {nameError ? (
+          <p
+            id="create-part-error"
+            role="alert"
+            className="pb-3 text-center text-[11px]"
+            style={{ color: "var(--danger)" }}
+          >
+            Give the part a name first.
+          </p>
+        ) : (
+          <p className="pb-3 text-center text-[11px]" style={{ color: "var(--ink-faint)" }}>
+            It appears on the board — drag it onto the body.
+          </p>
+        )}
         <div className="grid grid-cols-2 gap-2">
           <button className={tile} style={tileStyle} onClick={onImport}>
             <Icon d={PATHS.import} />

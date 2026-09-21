@@ -233,17 +233,20 @@ export function Toolbar(props: {
     window.location.reload();
   };
   const addInputRef = useRef<HTMLInputElement>(null);
+  const [nameError, setNameError] = useState(false);
   const submit = () => {
     const n = props.nameValue.trim();
     if (!n) {
-      // Whitespace-only used to be swallowed in silence, leaving the
-      // spaces sitting in the field as though something had happened.
-      // Clear it and hand the cursor back — the same answer the phone
-      // create sheet already gives.
+      /* Whitespace-only used to be swallowed in silence, leaving the
+         spaces sitting in the field as though something had happened.
+         Say so, mark the field invalid for assistive tech, clear the
+         stray spaces and hand the cursor back. */
+      setNameError(true);
       props.onNameChange("");
       addInputRef.current?.focus();
       return;
     }
+    setNameError(false);
     props.onAdd(n);
     props.onNameChange("");
   };
@@ -358,21 +361,38 @@ export function Toolbar(props: {
           </button>
         </div>
         <div className="h-5 w-px shrink-0" style={{ background: "var(--line)" }} />
+        <div className="relative w-44 min-w-24 shrink">
         <input
-          className="w-44 min-w-24 shrink rounded-lg px-3 py-1.5 text-sm outline-none"
+          className="w-full rounded-lg px-3 py-1.5 text-sm outline-none"
           style={{
             background: "#fff",
-            border: "1px solid var(--line)",
+            border: `1px solid ${nameError ? "var(--danger)" : "var(--line)"}`,
           }}
           ref={addInputRef}
           aria-label="Name a part"
           placeholder="Name a part…"
           autoComplete="off"
           enterKeyHint="go"
+          aria-invalid={nameError || undefined}
+          aria-describedby={nameError ? "add-part-error" : undefined}
           value={props.nameValue}
-          onChange={(e) => props.onNameChange(e.target.value)}
+          onChange={(e) => {
+            if (nameError) setNameError(false);
+            props.onNameChange(e.target.value);
+          }}
           onKeyDown={(e) => e.key === "Enter" && submit()}
         />
+        {nameError && (
+          <p
+            id="add-part-error"
+            role="alert"
+            className="absolute left-0 top-full mt-1 whitespace-nowrap text-[11px]"
+            style={{ color: "var(--danger)" }}
+          >
+            Give the part a name first
+          </p>
+        )}
+        </div>
         <button
           data-tour="add"
           title="Add a part (Enter)"
