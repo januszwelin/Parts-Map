@@ -624,7 +624,13 @@ function buildPanel(
   bodyScale: number,
   measure: (text: string, px: number) => number,
 ): MapPanel {
-  const posMap = derivePositions(parts, bodyScale, depth);
+  // Every deck fanned out, spaced by the image's own card height — a
+  // collapsed deck would bury names the picture exists to show.
+  const byId = new Map(parts.map((p) => [p.id, p]));
+  const posMap = derivePositions(parts, bodyScale, depth, {
+    expanded: "all",
+    sizeOf: (id) => ({ w: 0, h: byId.get(id)?.h ?? MAP_CARD_H }),
+  });
   // This surface's own cards: on-body parts that live here, plus the
   // off-body ones, which belong to no surface and so appear on both —
   // just as they stay on screen through a flip. `bothViews` regions

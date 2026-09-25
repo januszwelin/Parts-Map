@@ -34,6 +34,11 @@ export type PartNodeType = Node<
     /** The whole multi-selection drags together (every member off-body)
      *  — the refusal probe must stay quiet for these. */
     groupDrag: boolean;
+    /** Parts in this card's deck when it is the collapsed deck's top card
+     *  (0 otherwise) — drives the "+N" badge. */
+    deckCount: number;
+    /** Buried under a collapsed deck's top card: only its edge peeks out. */
+    deckBelow: boolean;
   },
   "part"
 >;
@@ -53,7 +58,8 @@ export const PartNode = memo(function PartNode({
   selected,
   dragging,
 }: NodeProps<PartNodeType>) {
-  const { part, lifted, popKey, revealKey, parked, solo, groupDrag } = data;
+  const { part, lifted, popKey, revealKey, parked, solo, groupDrag, deckCount, deckBelow } =
+    data;
   const api = useAppApi();
   const onBackSurface = !part.offBody && partSurface(part) === "back";
   const connectionInProgress = useConnection((c) => c.inProgress);
@@ -123,7 +129,7 @@ export const PartNode = memo(function PartNode({
           lifted ? "lifted" : ""
         } ${popping ? "drop-pop" : ""} ${revealing ? "reveal-glow" : ""} ${
           parked ? "parked" : ""
-        }`}
+        } ${deckBelow ? "deck-below" : ""}`}
         onAnimationEnd={(e) => {
           if (e.animationName === "drop-pop") setPopPlayed(popKey);
           if (e.animationName === "reveal-glow") setRevealPlayed(revealKey);
@@ -197,6 +203,21 @@ export const PartNode = memo(function PartNode({
             </svg>
           </span>
         )}
+        {/* The deck's count — how many more parts share this point. */}
+        {deckCount > 1 && (
+          <span
+            className="pointer-events-none absolute -bottom-2 -right-2 rounded-full px-1.5 text-[10px] font-semibold tabular-nums"
+            style={{
+              background: "var(--ink-soft)",
+              color: "#fff",
+              lineHeight: "16px",
+              boxShadow: "0 0 0 2px var(--canvas)",
+            }}
+            aria-hidden
+          >
+            +{deckCount - 1}
+          </span>
+        )}
       </div>
 
       {/* Arrow sources: rim dots, revealed on hover / selection.
@@ -248,6 +269,8 @@ export const PartNode = memo(function PartNode({
   prev.data.popKey === next.data.popKey &&
   prev.data.revealKey === next.data.revealKey &&
   prev.data.parked === next.data.parked &&
+  prev.data.deckCount === next.data.deckCount &&
+  prev.data.deckBelow === next.data.deckBelow &&
   // Only selected cards render anything solo/groupDrag-dependent (the
   // toolbar, the refusal probe), so unselected cards can skip
   // reconciling on every selection change.

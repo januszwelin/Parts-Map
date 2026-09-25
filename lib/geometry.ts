@@ -6,6 +6,10 @@ import type { CoordinateExtent, XYPosition } from "@xyflow/react";
 import {
   BODY_H,
   BODY_W,
+  DECK_FALLBACK_H,
+  DECK_GAP,
+  DECK_LAYERS,
+  DECK_PEEK,
   PARK_LANE,
   SINGLE_SCENE_W,
   SNAP_FRAC,
@@ -206,9 +210,9 @@ export function derivePositions(
   parts: Part[],
   bodyScale: number,
   view: Depth,
+  opts: DeckOpts = {},
 ): Map<string, XYPosition> {
   const out = new Map<string, XYPosition>();
-  const groupCount = new Map<string, number>();
   // Parked cards (on the hidden surface) rest centered in the side lane.
   const edgeX = (BODY_W / 2 + PARK_LANE / 2) * bodyScale;
   for (const p of parts) {
@@ -233,27 +237,74 @@ export function derivePositions(
     if (surface !== view) {
       pos = { x: (pos.x >= 0 ? 1 : -1) * edgeX, y: pos.y };
     }
-    // Co-located parts (same region + depth) fan out in a small
-    // deterministic spiral — scaling alone can never separate parts
-    // that sit on the same point.
-    /* Key on the surface it RENDERS on, not the depth it stores. Two
-       limb parts on one bothViews anchor — one dropped facing front, one
-       facing back — now draw at the same point in both views, so keying
-       on p.depth put each in its own group, gave both n=0, and stacked
-       them exactly. Auto-space can't rescue that either: dx=dy=0 makes
-       the required factor Infinity, which it skips. */
-    const gk = `${p.location}:${surface}`;
-    const n = groupCount.get(gk) ?? 0;
-    groupCount.set(gk, n + 1);
-    if (n > 0) {
-      const angle = n * 2.4;
-      const rad = 18 + 7 * n;
-      pos = {
-        x: pos.x + Math.cos(angle) * rad,
-        y: pos.y + Math.sin(angle) * rad,
-      };
-    }
     out.set(p.id, pos);
+  }
+  // Co-located parts form a deck — scaling alone can never separate
+  // parts that sit on the same point. Collapsed, the top card owns the
+  // anchor and the rest peek out beneath it; expanded, they stand in a
+  // column centered on the anchor.
+  for (const [gk, ids] of deckGroups(parts, view, opts.rank)) {
+    if (ids.length < 2) continue;
+    const base = out.get(ids[0])!;
+    const expanded = opts.expanded === "all" || !!opts.expanded?.has(gk);
+    if (expanded) {
+      const hs = ids.map((id) => opts.sizeOf?.(id)?.h ?? DECK_FALLBACK_H);
+      const total = hs.reduce((s, h) => s + h, 0) + DECK_GAP * (ids.length - 1);
+      let y = base.y - total / 2;
+      ids.forEach((id, i) => {
+        out.set(id, { x: base.x, y: y + hs[i] / 2 });
+        y += hs[i] + DECK_GAP;
+      });
+    } else {
+      ids.forEach((id, i) => {
+        const d = Math.min(i, DECK_LAYERS) * DECK_PEEK;
+        out.set(id, { x: base.x + d, y: base.y + d });
+      });
+    }
+  }
+  return out;
+}
+
+export type DeckOpts = {
+  /** Decks drawn fanned out as a column — a set of deck keys, or "all"
+   *  (the image export, which must never hide a name). */
+  expanded?: ReadonlySet<string> | "all";
+  /** Measured card size, for the expanded column's spacing. */
+  sizeOf?: (id: string) => { w: number; h: number } | undefined;
+  /** Placement recency: the highest-ranked card tops its deck. Unranked
+   *  cards fall back to array order (later = higher). */
+  rank?: (id: string) => number | undefined;
+};
+
+/** The deck a part belongs to in the given view, or null for off-body
+ *  parts (free cards never deck). Keyed on the surface it RENDERS on, not
+ *  the depth it stores: two limb parts on one bothViews anchor — one
+ *  dropped facing front, one facing back — draw at the same point in both
+ *  views, so keying on p.depth split them into two decks stacked exactly. */
+export function deckKeyOf(p: Part, view: Depth): string | null {
+  const region = REGION_BY_KEY[p.location];
+  if (p.offBody || !region || region.offBody) return null;
+  return `${p.location}:${partShownSurface(p, view)}`;
+}
+
+/** Every deck → its part ids, TOP card first (most recently placed). */
+export function deckGroups(
+  parts: Part[],
+  view: Depth,
+  rank?: (id: string) => number | undefined,
+): Map<string, string[]> {
+  const groups = new Map<string, { id: string; r: number; i: number }[]>();
+  parts.forEach((p, i) => {
+    const gk = deckKeyOf(p, view);
+    if (!gk) return;
+    const list = groups.get(gk) ?? [];
+    list.push({ id: p.id, r: rank?.(p.id) ?? -1, i });
+    groups.set(gk, list);
+  });
+  const out = new Map<string, string[]>();
+  for (const [gk, list] of groups) {
+    list.sort((a, b) => b.r - a.r || b.i - a.i);
+    out.set(gk, list.map((e) => e.id));
   }
   return out;
 }

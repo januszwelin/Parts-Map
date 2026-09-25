@@ -23,6 +23,17 @@ export const PARK_LANE = 210;
  *  drives the initial framing and the pan bounds. */
 export const SINGLE_SCENE_W = BODY_W + 2 * PARK_LANE;
 
+/** Decks — parts sharing one anchor. Collapsed, each buried card peeks
+ *  DECK_PEEK flow px past the one above it (at most DECK_LAYERS show);
+ *  expanded, they stand in a column DECK_GAP apart. DECK_FALLBACK_H is
+ *  the card height assumed before React Flow has measured one. */
+export const DECK_PEEK = 6;
+export const DECK_LAYERS = 2;
+export const DECK_GAP = 8;
+export const DECK_FALLBACK_H = 48;
+/** Expand/collapse glide (ms) — the same unhurried pace as a view flip. */
+export const DECK_GLIDE_MS = 360;
+
 /** How far past the scene (and any off-body parts) the pan can still
  *  wander — generous enough that fitAll's own framing and the drag-follow
  *  camera's recentering pan never brush it, but the canvas is no longer

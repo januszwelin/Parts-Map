@@ -134,6 +134,18 @@ body {
   box-shadow: var(--shadow-rest);
 }
 
+/* Buried in a collapsed deck: only its edge peeks out from under the top
+   card, so its own name and tags would just be noise at the rim. The
+   whole node is click-through — every tap on the deck reaches the top
+   card, which is the one that knows how to fan it out. */
+.part-inner.deck-below > * {
+  visibility: hidden;
+}
+.react-flow__node.deck-below-node,
+.react-flow__node.deck-below-node * {
+  pointer-events: none !important;
+}
+
 /* ————— Lift target indicator ————— */
 @keyframes indicator-pop {
   0% {

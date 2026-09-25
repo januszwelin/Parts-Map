@@ -39,6 +39,7 @@ import {
 import {
   BODY_H,
   SINGLE_SCENE_W,
+  DECK_GLIDE_MS,
   STICK_RIVAL,
   STICK_RELEASE,
   AIM_ENTER_SPD,
@@ -85,8 +86,11 @@ import {
   easeInOutCubic,
   easeOutCubic,
   derivePositions,
+  deckGroups,
+  deckKeyOf,
   partParked,
   partShownSurface,
+  type DeckOpts,
 } from "@/lib/geometry";
 import {
   matchRegion,
@@ -272,6 +276,39 @@ function PartsMapApp() {
   const [measuredDims, setMeasuredDims] = useState<
     ReadonlyMap<string, { w: number; h: number }>
   >(new Map());
+  const measuredDimsRef = useRef(measuredDims);
+  useEffect(() => {
+    measuredDimsRef.current = measuredDims;
+  }, [measuredDims]);
+  /* Decks — parts sharing one anchor stack like a deck with a "+N" badge;
+     tapping the deck fans it into a column. `expandedDeck` names the one
+     deck fanned out (a deckKeyOf key), `placeRank` which card tops each
+     deck (the most recently placed). Both transient UI: never history,
+     never persisted. The refs are written in step with the state by the
+     handlers below, so gesture code reads the value it just set. */
+  const [expandedDeck, setExpandedDeck] = useState<string | null>(null);
+  const expandedDeckRef = useRef<string | null>(null);
+  const [placeRank, setPlaceRank] = useState<ReadonlyMap<string, number>>(
+    new Map(),
+  );
+  const placeRankRef = useRef<ReadonlyMap<string, number>>(placeRank);
+  const placeSeqRef = useRef(0);
+  const markPlaced = useCallback((id: string) => {
+    const m = new Map(placeRankRef.current);
+    m.set(id, ++placeSeqRef.current);
+    placeRankRef.current = m;
+    setPlaceRank(m);
+  }, []);
+  /** Deck options for derivePositions from the live refs, with `deck`
+   *  as the fanned-out one (default: whichever is fanned out now). */
+  const deckOpts = useCallback(
+    (deck: string | null = expandedDeckRef.current): DeckOpts => ({
+      expanded: deck ? new Set([deck]) : undefined,
+      sizeOf: (id) => measuredDimsRef.current.get(id),
+      rank: (id) => placeRankRef.current.get(id),
+    }),
+    [],
+  );
   const [lift, setLift] = useState<{ id: string; isTouch: boolean } | null>(
     null,
   );
@@ -894,44 +931,98 @@ function PartsMapApp() {
    *  the body and its parked spot in the side lane (reduced motion jumps).
    *  The camera doesn't move — the body stays centered, only the cards
    *  travel. A re-flip mid-glide restarts cleanly. */
-  const flipView = useCallback((next: Depth) => {
-    const prev = viewRef.current;
-    if (next === prev) return;
-    const scale = bodyScaleRef.current;
-    const from = derivePositions(partsRef.current, scale, prev);
-    const to = derivePositions(partsRef.current, scale, next);
-    const movers = partsRef.current.filter(
-      (p) => !p.offBody && from.get(p.id) && to.get(p.id),
-    );
-    cancelAnimationFrame(viewAnimRafRef.current);
-    setView(next);
-    const reduced =
-      window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false;
-    if (reduced || movers.length === 0) {
-      setViewAnim(null);
-      return;
-    }
-    // Seed at the FROM positions so the flip render doesn't snap to the
-    // destination before the first animation frame.
-    const seed = new Map<string, XYPosition>();
-    for (const p of movers) seed.set(p.id, from.get(p.id)!);
-    setViewAnim(seed);
-    const D = 360;
-    const start = performance.now();
-    const step = (now: number) => {
-      const t = Math.min(1, (now - start) / D);
-      const e = easeInOutCubic(t);
-      const m = new Map<string, XYPosition>();
-      for (const p of movers) {
-        const a = from.get(p.id)!;
-        const b = to.get(p.id)!;
-        m.set(p.id, { x: a.x + (b.x - a.x) * e, y: a.y + (b.y - a.y) * e });
+  /** Glide on-body cards from one derived layout to another on the
+   *  transient viewAnim override (reduced motion jumps). Shared by the
+   *  view flip and deck expand/collapse; a new glide mid-glide restarts
+   *  cleanly. Call it in the same tick as the state change it animates. */
+  const glideLayout = useCallback(
+    (
+      from: Map<string, XYPosition>,
+      to: Map<string, XYPosition>,
+      skip?: string,
+    ) => {
+      const movers = partsRef.current.filter((p) => {
+        if (p.offBody || p.id === skip) return false;
+        const a = from.get(p.id);
+        const b = to.get(p.id);
+        return !!a && !!b && (a.x !== b.x || a.y !== b.y);
+      });
+      // Nothing moves: leave any glide already in flight alone.
+      if (movers.length === 0) return;
+      cancelAnimationFrame(viewAnimRafRef.current);
+      const reduced =
+        window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false;
+      if (reduced) {
+        setViewAnim(null);
+        return;
       }
-      setViewAnim(t < 1 ? m : null);
-      if (t < 1) viewAnimRafRef.current = requestAnimationFrame(step);
-    };
-    viewAnimRafRef.current = requestAnimationFrame(step);
+      // Seed at the FROM positions so the render that applies the change
+      // doesn't snap to the destination before the first animation frame.
+      const seed = new Map<string, XYPosition>();
+      for (const p of movers) seed.set(p.id, from.get(p.id)!);
+      setViewAnim(seed);
+      const start = performance.now();
+      const step = (now: number) => {
+        const t = Math.min(1, (now - start) / DECK_GLIDE_MS);
+        const e = easeInOutCubic(t);
+        const m = new Map<string, XYPosition>();
+        for (const p of movers) {
+          const a = from.get(p.id)!;
+          const b = to.get(p.id)!;
+          m.set(p.id, { x: a.x + (b.x - a.x) * e, y: a.y + (b.y - a.y) * e });
+        }
+        setViewAnim(t < 1 ? m : null);
+        if (t < 1) viewAnimRafRef.current = requestAnimationFrame(step);
+      };
+      viewAnimRafRef.current = requestAnimationFrame(step);
+    },
+    [],
+  );
+
+  /** Fan a deck out (a deckKeyOf key) or fold whichever is open (null).
+   *  One deck at a time — opening another folds the first in the same
+   *  glide. */
+  const setDeck = useCallback(
+    (next: string | null) => {
+      const prev = expandedDeckRef.current;
+      if (next === prev) return;
+      const scale = bodyScaleRef.current;
+      const v = viewRef.current;
+      const from = derivePositions(partsRef.current, scale, v, deckOpts(prev));
+      const to = derivePositions(partsRef.current, scale, v, deckOpts(next));
+      expandedDeckRef.current = next;
+      setExpandedDeck(next);
+      glideLayout(from, to);
+    },
+    [deckOpts, glideLayout],
+  );
+
+  /** The closed deck (of two or more) this part is stacked in, or null
+   *  when it stands alone or its deck is the one fanned out. */
+  const closedDeckOf = useCallback((id: string): string | null => {
+    const p = partsRef.current.find((q) => q.id === id);
+    const gk = p && deckKeyOf(p, viewRef.current);
+    if (!gk || gk === expandedDeckRef.current) return null;
+    const n = deckGroups(partsRef.current, viewRef.current).get(gk)?.length ?? 0;
+    return n > 1 ? gk : null;
   }, []);
+
+  /** Flip the shown surface. Any fanned-out deck folds on the way, unless
+   *  `deck` names one to fan out on arrival (revealPart's buried card). */
+  const flipView = useCallback(
+    (next: Depth, deck: string | null = null) => {
+      const prev = viewRef.current;
+      if (next === prev) return;
+      const scale = bodyScaleRef.current;
+      const from = derivePositions(partsRef.current, scale, prev, deckOpts());
+      const to = derivePositions(partsRef.current, scale, next, deckOpts(deck));
+      expandedDeckRef.current = deck;
+      setExpandedDeck(deck);
+      setView(next);
+      glideLayout(from, to);
+    },
+    [deckOpts, glideLayout],
+  );
 
   /** The figure caption's flip — buzz only on a user-initiated change
    *  (flipView's system callers, like revealPart, stay silent). */
@@ -958,12 +1049,25 @@ function PartsMapApp() {
       // bothViews limb is never parked, so it needs no flip — it is
       // already on the body in whichever view is up.
       const parked = partParked(p, viewRef.current);
-      if (parked) flipView(partSurface(p));
       // The view we'll be looking at once any flip lands.
       const shown = parked ? partSurface(p) : viewRef.current;
+      // A card buried in a deck fans its deck out, so the halo lands on
+      // a card you can actually see.
+      const gk = deckKeyOf(p, shown);
+      const deck =
+        gk && (deckGroups(partsRef.current, shown).get(gk)?.length ?? 0) > 1
+          ? gk
+          : null;
+      if (parked) flipView(partSurface(p), deck);
+      else if (deck) setDeck(deck);
       const pos = p.offBody
         ? p.freePos
-        : derivePositions(partsRef.current, bodyScaleRef.current, shown).get(id);
+        : derivePositions(
+            partsRef.current,
+            bodyScaleRef.current,
+            shown,
+            deckOpts(deck),
+          ).get(id);
       if (!pos) return;
       const vp = rf.getViewport();
       // Come no closer than a readable zoom; never zoom out to do it.
@@ -975,7 +1079,7 @@ function PartsMapApp() {
       });
       setReveal({ id, key: noticeKey() });
     },
-    [rf, glideViewport, flipView],
+    [rf, glideViewport, flipView, setDeck, deckOpts],
   );
 
   /** Frame the whole map: the single body plus its park lanes and any
@@ -1774,6 +1878,15 @@ function PartsMapApp() {
       // Own the override from frame one — a regrab mid-settle must not
       // flash at the derived position while the loop spins up.
       setDragOverride({ id: node.id, pos: { ...node.position } });
+      // Picking up a card from elsewhere folds an open deck; dragging one
+      // OUT of the open deck leaves it open (its drop re-stacks the rest).
+      {
+        const open = expandedDeckRef.current;
+        const dragged = partsRef.current.find((p) => p.id === node.id);
+        if (open && (!dragged || deckKeyOf(dragged, viewRef.current) !== open)) {
+          setDeck(null);
+        }
+      }
       cancelAnimationFrame(restoreRafRef.current);
       cancelAnimationFrame(glideRafRef.current);
       const isTouch = isTouchInput(e);
@@ -1902,7 +2015,7 @@ function PartsMapApp() {
       setSelectedEdgeId(null);
       startLiftLoop();
     },
-    [rf, startLiftLoop, cancelSettle, setSelectedEdgeId],
+    [rf, startLiftLoop, cancelSettle, setSelectedEdgeId, setDeck],
   );
 
   const onNodeDrag = useCallback((e: MouseEvent | TouchEvent, node: Node) => {
@@ -1994,6 +2107,22 @@ function PartsMapApp() {
           restoreRafRef.current = requestAnimationFrame(step);
         }
       }
+      // The dropped card's old and new decks re-stack around it; its
+      // deckmates glide to their new layers rather than jump (the card
+      // itself rides its own settle, hence the skip).
+      const scaleNow = bodyScaleRef.current;
+      const beforeLayout = derivePositions(
+        partsRef.current,
+        scaleNow,
+        viewRef.current,
+        deckOpts(),
+      );
+      const glideDeckmates = (next: Part[]) =>
+        glideLayout(
+          beforeLayout,
+          derivePositions(next, scaleNow, viewRef.current, deckOpts()),
+          info.id,
+        );
       if (!last || last.target.kind !== "region") {
         // Off-body: the card stays exactly where it was dropped. Hand
         // the transform straight back to CSS — the restored 180ms
@@ -2005,19 +2134,19 @@ function PartsMapApp() {
         }
         const zone = nearestOffZone(dropPos, bodyScaleRef.current);
         pushHistory(`move:${info.id}`, "move");
-        setParts((ps) =>
-          ps.map((p) =>
-            p.id === info.id
-              ? {
-                  ...p,
-                  offBody: true,
-                  freePos: dropPos,
-                  location: zone,
-                  depth: "front",
-                }
-              : p,
-          ),
+        const updated = partsRef.current.map((p) =>
+          p.id === info.id
+            ? {
+                ...p,
+                offBody: true,
+                freePos: dropPos,
+                location: zone,
+                depth: "front" as const,
+              }
+            : p,
         );
+        setParts(updated);
+        glideDeckmates(updated);
         setDragOverride(null);
         haptic(6);
       } else {
@@ -2032,7 +2161,15 @@ function PartsMapApp() {
             : p,
         );
         setParts(updated);
-        const to = derivePositions(updated, bodyScaleRef.current, viewRef.current).get(info.id);
+        // Landing on a deck puts this card on top of it.
+        markPlaced(info.id);
+        glideDeckmates(updated);
+        const to = derivePositions(
+          updated,
+          bodyScaleRef.current,
+          viewRef.current,
+          deckOpts(),
+        ).get(info.id);
         if (to) {
           settleTween(info.id, dropPos, to, {
             putDown,
@@ -2054,7 +2191,7 @@ function PartsMapApp() {
       }
       autoArmedRef.current = true;
     },
-    [rf, settleTween, pushHistory],
+    [rf, settleTween, pushHistory, markPlaced, deckOpts, glideLayout],
   );
 
   /* The ripple element removes itself once its animation has played. */
@@ -2065,6 +2202,18 @@ function PartsMapApp() {
   }, [ripple]);
 
   /* ——— controlled React Flow: apply changes back onto our state ——— */
+  /** A tap on a closed deck fans it out (its select was declined in
+   *  onNodesChange — RF selects before it calls onClick). */
+  const onNodeClick = useCallback(
+    (_e: React.MouseEvent, node: Node) => {
+      const gk = closedDeckOf(node.id);
+      if (!gk) return;
+      haptic(6);
+      setDeck(gk);
+    },
+    [closedDeckOf, setDeck],
+  );
+
   const onNodesChange = useCallback((changes: NodeChange[]) => {
     // Resize dimension changes first, so their companion position changes
     // in the same batch are recognized as part of an active resize.
@@ -2166,7 +2315,16 @@ function PartsMapApp() {
       } else if (ch.type === "select") {
         // The locked tour's place steps own selection (see
         // tourSuppressSelectRef) — drop selects, keep deselects.
-        if (!(ch.selected && tourSuppressSelectRef.current)) {
+        // A closed deck's first tap fans it out (onNodeClick) instead of
+        // selecting — otherwise the editor would open over a pile whose
+        // other names you haven't seen yet. A drag still pulls the top
+        // card out: RF drags unselected nodes fine.
+        if (
+          !(
+            ch.selected &&
+            (tourSuppressSelectRef.current || closedDeckOf(ch.id))
+          )
+        ) {
           selects.push({ id: ch.id, selected: ch.selected });
           if (ch.selected) {
             maybeShowLinkHint();
@@ -2247,7 +2405,7 @@ function PartsMapApp() {
         return changed ? next : prev;
       });
     }
-  }, [pushHistory, maybeShowLinkHint]);
+  }, [pushHistory, maybeShowLinkHint, closedDeckOf]);
 
   const onEdgesChange = useCallback((changes: EdgeChange[]) => {
     const selects: { id: string; selected: boolean }[] = [];
@@ -2372,7 +2530,7 @@ function PartsMapApp() {
         // Clone as a free-floating copy offset from where the original
         // currently renders, so it never stacks on the same anchor.
         const from =
-          derivePositions(partsRef.current, scale, viewRef.current).get(id) ??
+          derivePositions(partsRef.current, scale, viewRef.current, deckOpts()).get(id) ??
           src.freePos;
         const pos = { x: from.x + 30, y: from.y + 30 };
         const cid = newId("part");
@@ -2429,8 +2587,9 @@ function PartsMapApp() {
             ? { ...p, offBody: false, location: m.key, depth: m.depth }
             : p,
         );
-        const from = derivePositions(partsRef.current, scale, viewRef.current).get(id);
-        const to = derivePositions(updated, scale, viewRef.current).get(id);
+        const from = derivePositions(partsRef.current, scale, viewRef.current, deckOpts()).get(id);
+        markPlaced(id);
+        const to = derivePositions(updated, scale, viewRef.current, deckOpts()).get(id);
         setParts(updated);
         if (from && to && (from.x !== to.x || from.y !== to.y)) {
           settleTween(id, from, to);
@@ -2444,8 +2603,9 @@ function PartsMapApp() {
         const updated = partsRef.current.map((p) =>
           p.id === id ? { ...p, depth } : p,
         );
-        const from = derivePositions(partsRef.current, scale, viewRef.current).get(id);
-        const to = derivePositions(updated, scale, viewRef.current).get(id);
+        const from = derivePositions(partsRef.current, scale, viewRef.current, deckOpts()).get(id);
+        markPlaced(id);
+        const to = derivePositions(updated, scale, viewRef.current, deckOpts()).get(id);
         setParts(updated);
         if (from && to && (from.x !== to.x || from.y !== to.y)) {
           settleTween(id, from, to);
@@ -2483,7 +2643,7 @@ function PartsMapApp() {
         } else {
           // Location is authoritative: the resized card re-centers on its
           // anchor with the same settle motion as a drop.
-          const to = derivePositions(updated, bodyScaleRef.current, viewRef.current).get(id);
+          const to = derivePositions(updated, bodyScaleRef.current, viewRef.current, deckOpts()).get(id);
           if (to) settleTween(id, center, to);
           else setDragOverride(null);
         }
@@ -2571,22 +2731,22 @@ function PartsMapApp() {
             ? {
                 // Fires only for mixed/on-body multi-selections — an
                 // all-off-body selection drags together (groupDrag).
-                text: "On-body parts move one at a time — this group can't move together",
+                text: "On-body parts move one at a time, this group can't move together",
                 key: noticeKey(),
               }
             : p.locked
               ? {
-                  text: "Locked — unlock it in its editor to move it",
+                  text: "Locked, unlock it in its editor to move it",
                   key: noticeKey(),
                 }
               : {
-                  text: `It's on the ${partSurface(p)} — flip the view to move it`,
+                  text: `It's on the ${partSurface(p)}, flip the view to move it`,
                   key: noticeKey(),
                 },
         );
       },
     }),
-    [rf, settleTween, pushHistory, setSelectedId, setSelectedEdgeId],
+    [rf, settleTween, pushHistory, setSelectedId, setSelectedEdgeId, markPlaced, deckOpts],
   );
 
   /* ——— creation: spawn onto the staging shelf below the body ——— */
@@ -2823,6 +2983,11 @@ function PartsMapApp() {
       setUndoLabel(null);
       setRedoLabel(null);
       setMeasuredDims(new Map());
+      // A new map starts with every deck folded, in its file's order.
+      expandedDeckRef.current = null;
+      setExpandedDeck(null);
+      placeRankRef.current = new Map();
+      setPlaceRank(placeRankRef.current);
       dirtyRef.current = false;
       setSaveStatus("clean");
       // A loaded map may open crowded — let the auto-grow pass judge it.
@@ -3211,8 +3376,23 @@ function PartsMapApp() {
         else {
           setSelectedEdgeId(null);
           setSelectedId(null);
+          setDeck(null);
         }
         return;
+      }
+      // Enter/Space on a focused closed deck fans it out — RF's own key
+      // handler only selects (which the deck guard declines), and never
+      // calls onNodeClick, so without this a keyboard can't open a deck.
+      if (e.key === "Enter" || e.key === " ") {
+        const nodeId = t
+          ?.closest<HTMLElement>(".react-flow__node")
+          ?.getAttribute("data-id");
+        const gk = nodeId ? closedDeckOf(nodeId) : null;
+        if (gk) {
+          e.preventDefault();
+          setDeck(gk);
+          return;
+        }
       }
       // "?" opens the shortcuts card (desktop; needs a keyboard anyway).
       if (e.key === "?" && !isPhoneRef.current && !liftInfoRef.current) {
@@ -3250,7 +3430,7 @@ function PartsMapApp() {
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [undo, redo, importOpen, myMapsOpen, welcomeOpen, phoneSheet, listOpen, selectedId, shortcutsOpen, setSelectedId, setSelectedEdgeId, flipView]);
+  }, [undo, redo, importOpen, myMapsOpen, welcomeOpen, phoneSheet, listOpen, selectedId, shortcutsOpen, setSelectedId, setSelectedEdgeId, flipView, setDeck, closedDeckOf]);
 
 
   /* ——— auto-space / anti-crowding (armed only by placement events).
@@ -3288,12 +3468,29 @@ function PartsMapApp() {
         autoPassRef.current = 0;
       }
       const chained = autoPassRef.current > 0;
+      // A deck crowds its neighbours as ONE card — its top card. The
+      // buried ones sit a few px under it, and fanning it out is a tap,
+      // not a reason to grow the body.
+      const buried = new Set<string>();
+      for (const ids of deckGroups(
+        partsRef.current,
+        viewRef.current,
+        (id) => placeRankRef.current.get(id),
+      ).values()) {
+        for (const id of ids.slice(1)) buried.add(id);
+      }
       const onBody = partsRef.current.filter((p) => {
         const r = REGION_BY_KEY[p.location];
         // Only cards actually on the body count toward crowding; parked
         // ones (in the side lanes) don't. bothViews limbs are on the body
         // in either view, so partParked is the test, not the surface.
-        return !p.offBody && r && !r.offBody && !partParked(p, viewRef.current);
+        return (
+          !p.offBody &&
+          r &&
+          !r.offBody &&
+          !partParked(p, viewRef.current) &&
+          !buried.has(p.id)
+        );
       });
       const cur = bodyScaleRef.current;
       const floor = Math.max(MIN_SCALE, manualScaleRef.current);
@@ -3311,7 +3508,10 @@ function PartsMapApp() {
         }
         return;
       }
-      const posMap = derivePositions(partsRef.current, cur, viewRef.current);
+      // Judged on the folded layout: an open deck is a passing glance.
+      const posMap = derivePositions(partsRef.current, cur, viewRef.current, {
+        rank: (id) => placeRankRef.current.get(id),
+      });
       const PAD = 14;
       // For each pair, the scale factor at which it is exactly
       // comfortable (anchors spread linearly with scale; card sizes
@@ -3322,11 +3522,6 @@ function PartsMapApp() {
         for (let j = i + 1; j < onBody.length; j++) {
           const a = onBody[i];
           const b = onBody[j];
-          // Anchored on the same point: scaling can't separate them
-          // (the spiral nudge does).
-          if (a.location === b.location && a.depth === b.depth) {
-            continue;
-          }
           const ia = rf.getInternalNode(a.id);
           const ib = rf.getInternalNode(b.id);
           const wa = ia?.measured?.width;
@@ -3435,7 +3630,19 @@ function PartsMapApp() {
 
   /* ——— derived views: one parts array → nodes + list ——— */
   const nodes: Node[] = useMemo(() => {
-    const posMap = derivePositions(parts, bodyScale, view);
+    const rank = (id: string) => placeRank.get(id);
+    const posMap = derivePositions(parts, bodyScale, view, {
+      expanded: expandedDeck ? new Set([expandedDeck]) : undefined,
+      sizeOf: (id) => measuredDims.get(id),
+      rank,
+    });
+    // Closed decks: the top card carries the "+N" count and paints above
+    // the buried ones, which go quiet and click-through (globals.css).
+    const deckInfo = new Map<string, { count: number; layer: number }>();
+    for (const [gk, ids] of deckGroups(parts, view, rank)) {
+      if (ids.length < 2 || gk === expandedDeck) continue;
+      ids.forEach((id, i) => deckInfo.set(id, { count: ids.length, layer: i }));
+    }
     // A multi-selection drags as a GROUP only when every member is
     // off-body — free cards have no anchors to be text-authoritative
     // about. Any on-body/locked member keeps the marquee select-only.
@@ -3449,9 +3656,13 @@ function PartsMapApp() {
       const md = measuredDims.get(p.id);
       // On-body but on the hidden surface → resting in a side lane.
       const parked = partParked(p, view);
+      const deck = deckInfo.get(p.id);
+      const deckBelow = !!deck && deck.layer > 0;
       return {
         id: p.id,
         type: "part" as const,
+        className: deckBelow ? "deck-below-node" : undefined,
+        zIndex: deck ? deck.count - deck.layer : undefined,
         // A drag override wins; else the group drag's transient position;
         // else the flip animation's; else the derived (view-aware) one.
         position:
@@ -3484,7 +3695,9 @@ function PartsMapApp() {
         // The only accessible-name a screen reader gets for this card —
         // previously just whatever text happened to be inside it, so
         // location/note/surface never reached assistive tech at all.
-        ariaLabel: `${p.name} — ${locationDisplay(p)}${p.note ? ", has a note" : ""}`,
+        ariaLabel: `${p.name}, ${locationDisplay(p)}${p.note ? ", has a note" : ""}${
+          deck && !deckBelow ? `, top of ${deck.count} parts stacked here` : ""
+        }`,
         data: {
           part: p,
           lifted: lift?.id === p.id,
@@ -3497,6 +3710,8 @@ function PartsMapApp() {
           // The whole selection drags together (off-body group) — the
           // card's refusal probe must not fire for these.
           groupDrag,
+          deckCount: deck && !deckBelow ? deck.count : 0,
+          deckBelow,
         },
       };
     });
@@ -3512,6 +3727,8 @@ function PartsMapApp() {
     dropPop,
     reveal,
     measuredDims,
+    expandedDeck,
+    placeRank,
   ]);
 
   const edges: Edge[] = useMemo(
@@ -3597,9 +3814,11 @@ function PartsMapApp() {
           onNodeDrag={onNodeDrag}
           onNodeDragStop={onNodeDragStop}
           onMoveStart={onMoveStart}
+          onNodeClick={onNodeClick}
           onPaneClick={() => {
             setSelectedId(null);
             setSelectedEdgeId(null);
+            setDeck(null);
             // On phone every sheet sits over the canvas — a tap on the
             // map means "let me see it."
             if (isPhoneRef.current) {
