@@ -79,7 +79,7 @@ export default function SignInPage() {
       });
       setStage("idle");
       if (err) {
-        setError(err.message ?? "Couldn't send a reset link — try again.");
+        setError(err.message ?? "Couldn't send a reset link, try again.");
         return;
       }
       setResetSent(true);
@@ -106,7 +106,7 @@ export default function SignInPage() {
       setError(
         mode === "in"
           ? "Email or password is incorrect."
-          : (err.message ?? "Couldn't create your account — try again."),
+          : (err.message ?? "Couldn't create your account, try again."),
       );
       return;
     }
@@ -142,7 +142,7 @@ export default function SignInPage() {
     });
     if (err) {
       setResendStage("idle");
-      setResendError("Couldn't send just now — try again in a bit.");
+      setResendError("Couldn't send just now, try again in a bit.");
       return;
     }
     setResendStage("sent");
@@ -196,7 +196,7 @@ export default function SignInPage() {
     mode === "forgot"
       ? "We'll email you a link to set a new password."
       : mode === "up"
-        ? "A private, cloud-saved home for your maps — reachable from any device."
+        ? "A private, cloud-saved home for your maps, reachable from any device."
         : "Sign in to open your saved maps.";
 
   return (
@@ -245,10 +245,10 @@ export default function SignInPage() {
               for parts work.
             </h2>
             <ul className="mt-5 flex flex-col gap-3">
-              <Reassure>The canvas works without an account — this just adds cloud save.</Reassure>
+              <Reassure>The canvas works without an account: this just adds cloud save.</Reassure>
               <Reassure>Save your maps and reach them from any device.</Reassure>
               <Reassure>
-                Personal, tender material — handled with care.{" "}
+                Personal, tender material: handled with care.{" "}
                 <Link
                   href="/privacy"
                   target="_blank"
@@ -450,7 +450,7 @@ export default function SignInPage() {
                   />
                   <span>
                     I understand my saved maps are personal and I&apos;m okay with
-                    how they&apos;re handled — see the{" "}
+                    how they&apos;re handled, see the{" "}
                     <Link
                       href="/privacy"
                       target="_blank"

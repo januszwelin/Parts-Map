@@ -20,7 +20,7 @@ import Link from "next/link";
 import { BrandVignette } from "@/components/brand-vignette";
 
 export const metadata: Metadata = {
-  title: "Privacy — Parts Map",
+  title: "Privacy · Parts Map",
   description: "What Parts Map stores, where, and how to remove it.",
 };
 
@@ -64,10 +64,10 @@ export default function PrivacyPage() {
               is sent to us until you choose to save it to the cloud. So that a
               reload or a closed tab can&apos;t lose your work, the app keeps a
               copy of your current map in this browser&apos;s own storage and
-              restores it next time. That copy stays on this device — we never
+              restores it next time. That copy stays on this device, and we never
               receive it. You can switch it off in Options, which also erases
               it, and signing out erases it too. You can also save a map to a
-              file on your own device and open it again later — that file never
+              file on your own device and open it again later, and that file never
               touches our servers.
             </Section>
 
@@ -76,19 +76,19 @@ export default function PrivacyPage() {
               reach them from another device. If you do, we store your email
               address, your maps (the parts you name, where you place them, their
               colors and notes, and the arrows between them), and the dates they
-              were created and last edited — in a Postgres database run by our
+              were created and last edited, in a Postgres database run by our
               hosting provider. We do not sell this data, show ads, or share it
               with third parties beyond the hosting and database services needed
               to run the app.
             </Section>
 
             <Section icon={<ExportIcon />} title="Getting your data out, or deleting it">
-              You can download any map as a file at any time — that is a complete
+              You can download any map as a file at any time: that is a complete
               export of everything in it. Deleting your account from the account
               menu removes your account and the maps saved to it. Files you saved
               to your own device are yours to keep or delete. To remove the copy
               this browser keeps, turn off the local draft in Options or sign
-              out — either one erases it immediately. Besides that draft, this
+              out: either one erases it immediately. Besides that draft, this
               browser also remembers a few small display settings (whether
               you&apos;ve seen the welcome screen, and your scrolling,
               minimap, body-size and auto-space preferences); clearing the

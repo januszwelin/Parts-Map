@@ -1066,7 +1066,7 @@ function PartsMapApp() {
         // reduced motion would leave it stuck (its reset is the wash's own
         // animationend).
         if (!reducedMotion) setTourDoneKey(Date.now());
-        setNotice({ text: "That's the tour — this space is yours", key: noticeKey(), ttlMs: 6000 });
+        setNotice({ text: "That's the tour, this space is yours", key: noticeKey(), ttlMs: 6000 });
       } else {
         // Auto-choreography between steps: for the place steps, frame the
         // WHOLE stage (fresh card AND the body it's headed for — centering
@@ -1254,7 +1254,7 @@ function PartsMapApp() {
     setSelectedId(null);
     setSelectedEdgeId(null);
     autoArmedRef.current = false;
-    setNotice({ text: `Undid — ${snap.label}`, key: noticeKey() });
+    setNotice({ text: `Undid: ${snap.label}`, key: noticeKey() });
     setCanUndo(historyRef.current.length > 0);
     setUndoLabel(historyRef.current[historyRef.current.length - 1]?.label ?? null);
     setCanRedo(true);
@@ -1283,7 +1283,7 @@ function PartsMapApp() {
     setSelectedEdgeId(null);
     autoArmedRef.current = false;
     markDirty();
-    setNotice({ text: `Redid — ${snap.label}`, key: noticeKey() });
+    setNotice({ text: `Redid: ${snap.label}`, key: noticeKey() });
     setCanRedo(redoRef.current.length > 0);
     setRedoLabel(redoRef.current[redoRef.current.length - 1]?.label ?? null);
     setCanUndo(true);
@@ -2344,7 +2344,7 @@ function PartsMapApp() {
         if (target?.locked) {
           haptic(3); // same refusal tick as a blocked drag
           setNotice({
-            text: "Locked — unlock it first, then delete",
+            text: "Locked, unlock it first, then delete",
             key: noticeKey(),
           });
           return false;
@@ -2660,7 +2660,7 @@ function PartsMapApp() {
       if (isPhoneRef.current) {
         if (tourStep === null) {
           setNotice({
-            text: `Added “${name}” — drag it onto the body`,
+            text: `Added “${name}”, drag it onto the body`,
             key: noticeKey(),
           });
         }
@@ -2751,7 +2751,7 @@ function PartsMapApp() {
    *  (JSON save/load moved into the parts-list ⋯ menu). Async: only the
    *  real download flashes the "Saved image ✓" confirmation. */
   const onSaveImage = useCallback(async () => {
-    const ok = await downloadMapPng(parts, arrows, bodyScale, viewRef.current);
+    const ok = await downloadMapPng(parts, arrows, bodyScale);
     setNotice({
       text: ok ? "Saved image ✓" : "Couldn't save the image.",
       key: noticeKey(),
@@ -2918,8 +2918,8 @@ function PartsMapApp() {
         const readFailure = e instanceof DOMException;
         setNotice({
           text: readFailure
-            ? "Couldn't read that file — try picking it again."
-            : "Couldn't read that file — it doesn't look like a Parts Map JSON.",
+            ? "Couldn't read that file, try picking it again."
+            : "Couldn't read that file, it doesn't look like a Parts Map JSON.",
           key: noticeKey(),
         });
       }
@@ -3057,7 +3057,7 @@ function PartsMapApp() {
       setNotice({
         text: on
           ? "Keeping a local draft on this device."
-          : "Local draft off — cleared from this device.",
+          : "Local draft off, cleared from this device.",
         key: noticeKey(),
       });
     },
@@ -3715,6 +3715,17 @@ function PartsMapApp() {
           )}
         </ReactFlow>
 
+        {/* Screen-space on every layout, see the note in
+            figure-caption.tsx for why this left the canvas.
+
+            ORDER MATTERS: this must render BEFORE the two chrome bars.
+            All three sit at z-20, so DOM order decides who paints on top,
+            and the bars' dropdowns (Settings, export, account) are
+            `absolute top-full z-20` INSIDE the bar's own stacking context
+            — they can never climb out of it. With the toggle rendered
+            last it painted across the band those dropdowns fall into and
+            ate their top rows. */}
+        <ViewToggle view={view} onFlip={onFlipRequest} />
         <Toolbar
           onAdd={spawnPart}
           nameValue={draft}
@@ -3761,9 +3772,6 @@ function PartsMapApp() {
           onShare={() => openPhoneSheet("share")}
           onMore={() => openPhoneSheet("more")}
         />
-        {/* Screen-space on every layout — see the note in
-            figure-caption.tsx for why this left the canvas. */}
-        <ViewToggle view={view} onFlip={onFlipRequest} />
         <PhoneQuickTools
           canUndo={canUndo}
           canRedo={canRedo}
@@ -3800,7 +3808,6 @@ function PartsMapApp() {
             parts={parts}
             arrows={arrows}
             bodyScale={bodyScale}
-            view={view}
             open={listOpen && !lift}
             autoFocusSearch={listSearchFocus}
             onReveal={revealPart}
@@ -3815,7 +3822,6 @@ function PartsMapApp() {
             parts={parts}
             arrows={arrows}
             bodyScale={bodyScale}
-            view={view}
             open={listOpen}
             selectedId={selectedId}
             onSelect={setSelectedId}
@@ -3875,7 +3881,6 @@ function PartsMapApp() {
           parts={parts}
           arrows={arrows}
           bodyScale={bodyScale}
-          view={view}
           onSaveToCloud={saveToCloud}
           onSaveFile={onSave}
           onLoadFile={onLoad}
@@ -3967,11 +3972,16 @@ function PartsMapApp() {
           isDirty={() => dirtyRef.current}
           onOpenMap={onOpenCloudMap}
         />
-        {/* Sits below the Front/Back toggle band (which ends ~108px+inset
-            on coarse, ~99px on desktop) — text must never touch chrome. */}
+        {/* Sits below the Front/Back toggle band, off the toggle's own
+            anchor so the two can't drift apart: the band starts at
+            max(0.5rem, safe-top) + 56px and is 52px tall (p-1 + h-11 +
+            p-1), so + 128px leaves a 20px gap. The old `sm:top-28` (112px)
+            was written when the toggle's segments were half this tall, and
+            the pill had grown to overlap the text. One expression for both
+            layouts now; see figure-caption.tsx. */}
         {parts.length === 0 && (
           <div
-            className={`fade-in pointer-events-none absolute inset-x-0 top-[calc(8rem+env(safe-area-inset-top))] z-10 flex justify-center px-6 text-center ${isPhone ? "" : "sm:top-28"}`}
+            className="fade-in pointer-events-none absolute inset-x-0 top-[calc(max(0.5rem,env(safe-area-inset-top))+128px)] z-10 flex justify-center px-6 text-center"
           >
             <p className="text-xs" style={{ color: "var(--ink-faint)" }}>
               {isPhone

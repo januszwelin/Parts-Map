@@ -84,8 +84,8 @@ export function PhoneQuickTools({
       style={{ ...panelStyle, touchAction: "manipulation" }}
     >
       <button
-        aria-label={undoLabel ? `Undo — ${undoLabel}` : "Undo"}
-        title={undoLabel ? `Undo — ${undoLabel}` : "Undo"}
+        aria-label={undoLabel ? `Undo: ${undoLabel}` : "Undo"}
+        title={undoLabel ? `Undo: ${undoLabel}` : "Undo"}
         disabled={!canUndo}
         className={iconBtn}
         style={{ color: "var(--ink-soft)" }}
@@ -94,8 +94,8 @@ export function PhoneQuickTools({
         <UndoIcon />
       </button>
       <button
-        aria-label={redoLabel ? `Redo — ${redoLabel}` : "Redo"}
-        title={redoLabel ? `Redo — ${redoLabel}` : "Redo"}
+        aria-label={redoLabel ? `Redo: ${redoLabel}` : "Redo"}
+        title={redoLabel ? `Redo: ${redoLabel}` : "Redo"}
         disabled={!canRedo}
         className={iconBtn}
         style={{ color: "var(--ink-soft)" }}

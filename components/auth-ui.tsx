@@ -32,13 +32,13 @@ export function Spinner() {
    this is a nudge toward better habits, not a security boundary. */
 export function passwordStrength(pw: string): { score: 0 | 1 | 2 | 3; label: string } {
   if (pw.length === 0) return { score: 0, label: "" };
-  if (pw.length < 8) return { score: 0, label: "Too short — 8 characters minimum" };
+  if (pw.length < 8) return { score: 0, label: "Too short: 8 characters minimum" };
   let points = 1; // ≥8 chars
   if (pw.length >= 12) points++;
   if (/[a-z]/.test(pw) && /[A-Z]/.test(pw)) points++;
   if (/\d/.test(pw)) points++;
   if (/[^A-Za-z0-9]/.test(pw)) points++;
-  if (points <= 2) return { score: 1, label: "Weak — add length or variety" };
+  if (points <= 2) return { score: 1, label: "Weak: add length or variety" };
   if (points <= 4) return { score: 2, label: "Good" };
   return { score: 3, label: "Strong" };
 }

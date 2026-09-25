@@ -6,7 +6,7 @@
    ════════════════════════════════════════════════════════════════════ */
 
 import React, { useEffect, useRef, useState } from "react";
-import type { Arrow, Part, Depth, Shape } from "@/lib/types";
+import type { Arrow, Part, Shape } from "@/lib/types";
 import { partIsBack, locationDisplay } from "@/lib/part-utils";
 import { cardStyle } from "@/lib/ui";
 import {
@@ -57,7 +57,6 @@ function ExportMenu({
   parts,
   arrows,
   bodyScale,
-  view,
   onOpenChange,
   onNotice,
   onSaveJson,
@@ -67,7 +66,6 @@ function ExportMenu({
   parts: Part[];
   arrows: Arrow[];
   bodyScale: number;
-  view: Depth;
   onOpenChange?: (open: boolean) => void;
   /** Failures used to be silent — the button just did nothing, which reads
    *  as broken rather than as "that didn't work." Mobile in-app browsers
@@ -126,7 +124,7 @@ function ExportMenu({
   };
   const copyAll = async () => {
     if (!(await copyText(mapText(parts, arrows)))) {
-      onNotice?.("Couldn't copy — your browser may be blocking clipboard access.");
+      onNotice?.("Couldn't copy, your browser may be blocking clipboard access.");
       return;
     }
     flash("text");
@@ -139,7 +137,7 @@ function ExportMenu({
     flash("flow");
   };
   const exportMap = async () => {
-    if (!(await downloadMapPng(parts, arrows, bodyScale, view))) {
+    if (!(await downloadMapPng(parts, arrows, bodyScale))) {
       onNotice?.("Couldn't export the map image.");
       return;
     }
@@ -159,7 +157,7 @@ function ExportMenu({
         onClick={() => setOpen((o) => !o)}
         className="relative flex h-8 w-8 items-center justify-center rounded-lg transition-colors hover:bg-black/5 active:bg-black/10 pointer-coarse:h-10 pointer-coarse:w-10"
         style={{ color: "var(--ink-soft)" }}
-        title={showJson && dirty ? "Unsaved changes — Save JSON in this menu" : undefined}
+        title={showJson && dirty ? "Unsaved changes: Save JSON in this menu" : undefined}
       >
         <EllipsisIcon />
         {showJson && dirty && (
@@ -182,7 +180,7 @@ function ExportMenu({
             style={{ color: "var(--ink-soft)" }}
             onClick={copyAll}
             disabled={!parts.length}
-            title="Copy the whole map as text — parts, locations, notes, relationships"
+            title="Copy the whole map as text: parts, locations, notes, relationships"
           >
             <span aria-live="polite">
               {copied === "text" ? "Copied ✓" : "Copy as text"}
@@ -406,7 +404,6 @@ export function PartsListPanel({
   parts,
   arrows,
   bodyScale,
-  view,
   open,
   selectedId,
   onSelect,
@@ -421,7 +418,6 @@ export function PartsListPanel({
   parts: Part[];
   arrows: Arrow[];
   bodyScale: number;
-  view: Depth;
   open: boolean;
   selectedId: string | null;
   onSelect: (id: string) => void;
@@ -479,7 +475,6 @@ export function PartsListPanel({
             parts={parts}
             arrows={arrows}
             bodyScale={bodyScale}
-            view={view}
             onOpenChange={onExportMenuOpenChange}
             onNotice={onNotice}
             onSaveJson={onSaveJson}
@@ -610,14 +605,12 @@ function ListOptions({
   parts,
   arrows,
   bodyScale,
-  view,
   onBack,
   onClose,
 }: {
   parts: Part[];
   arrows: Arrow[];
   bodyScale: number;
-  view: Depth;
   onBack: () => void;
   onClose: () => void;
 }) {
@@ -674,7 +667,7 @@ function ListOptions({
       base: "Share map image",
       disabled: !parts.length,
       run: async () =>
-        shareOutcome(await shareMapPng(parts, arrows, bodyScale, view)),
+        shareOutcome(await shareMapPng(parts, arrows, bodyScale)),
     },
     {
       id: "sflow",
@@ -689,7 +682,7 @@ function ListOptions({
       base: "Export map image",
       disabled: !parts.length,
       run: async () =>
-        exportOutcome(await downloadMapPng(parts, arrows, bodyScale, view)),
+        exportOutcome(await downloadMapPng(parts, arrows, bodyScale)),
     },
     {
       id: "flow",
@@ -758,7 +751,6 @@ export function PhonePartsSheet({
   parts,
   arrows,
   bodyScale,
-  view,
   open,
   autoFocusSearch,
   onReveal,
@@ -768,7 +760,6 @@ export function PhonePartsSheet({
   parts: Part[];
   arrows: Arrow[];
   bodyScale: number;
-  view: Depth;
   open: boolean;
   /** Focus the filter as the sheet arrives — set when opened via the
    *  top-bar search rather than the list button. */
@@ -814,7 +805,6 @@ export function PhonePartsSheet({
           parts={parts}
           arrows={arrows}
           bodyScale={bodyScale}
-          view={view}
           onBack={() => showOptions(false)}
           onClose={onClose}
         />

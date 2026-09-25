@@ -528,37 +528,54 @@ input[type="range"]::-moz-range-thumb {
   animation: coach-nudge 380ms cubic-bezier(0.25, 0.7, 0.4, 1);
 }
 
-/* Welcome vignette — the part-dot glides in and settles on the chest,
-   a soft ring breathes out at touchdown, then it rests and repeats. */
-@keyframes welcome-dot {
+/* Welcome vignette — the part-dot glides in, settles on the chest, and
+   then simply breathes there. The arrival used to be on a 3.6s infinite
+   loop, so the dot kept flying back out to the corner and landing again;
+   the emblem should arrive once and rest.
+
+   Two animations on one element, on two SEPARATE individual transform
+   properties: the glide owns `translate`, the breath owns `scale`. Were
+   they both writing `transform`, the second would wipe the first's
+   translate the moment it took over. `transform-box: fill-box` makes the
+   scale pivot on the dot itself rather than the SVG's view box. */
+@keyframes welcome-dot-in {
   0% {
-    transform: translate(46px, -34px);
+    translate: 46px -34px;
     opacity: 0;
   }
-  10% {
+  24% {
     opacity: 1;
-  }
-  42% {
-    transform: translate(0, 0);
   }
   100% {
-    transform: translate(0, 0);
+    translate: 0 0;
     opacity: 1;
+  }
+}
+@keyframes welcome-dot-pulse {
+  0%,
+  100% {
+    scale: 1;
+  }
+  50% {
+    scale: 1.12;
   }
 }
 .welcome-dot {
-  animation: welcome-dot 3.6s cubic-bezier(0.33, 1, 0.68, 1) infinite;
+  transform-box: fill-box;
+  transform-origin: center;
+  animation:
+    welcome-dot-in 1.5s cubic-bezier(0.33, 1, 0.68, 1) forwards,
+    welcome-dot-pulse 2.4s 1.5s ease-in-out infinite;
 }
+/* The ring waits out the glide, then breathes on the dot's cadence. */
 @keyframes welcome-ripple {
-  0%,
-  40% {
-    transform: scale(0.4);
+  0% {
+    transform: scale(0.55);
     opacity: 0;
   }
-  52% {
-    opacity: 0.7;
+  18% {
+    opacity: 0.55;
   }
-  78%,
   100% {
     transform: scale(1.7);
     opacity: 0;
@@ -567,7 +584,7 @@ input[type="range"]::-moz-range-thumb {
 .welcome-ripple {
   transform-box: fill-box;
   transform-origin: center;
-  animation: welcome-ripple 3.6s ease-out infinite;
+  animation: welcome-ripple 2.4s 1.5s ease-out infinite;
 }
 
 /* Tour completion — one soft accent wash over the whole stage, then

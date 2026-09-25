@@ -82,7 +82,7 @@ export function WelcomeModal({
           className="mt-2 text-sm leading-relaxed"
           style={{ color: "var(--ink-soft)" }}
         >
-          A quiet, spatial place for IFS parts work — name a part, place it
+          A quiet, spatial place for IFS parts work: name a part, place it
           on the body, and draw the relationships between your parts.
         </p>
         <div className="mt-4 flex flex-col gap-2">

@@ -76,7 +76,7 @@ export function ZoomPill({ onFit }: { onFit: () => void }) {
       </button>
       <button
         aria-label={
-          pct === 100 ? "Zoom level 100%" : `Zoom level ${pct}% — reset to 100%`
+          pct === 100 ? "Zoom level 100%" : `Zoom level ${pct}%, reset to 100%`
         }
         title={pct === 100 ? "Zoom level 100%" : "Reset zoom to 100%"}
         className="h-8 min-w-12 rounded-md px-1 text-center text-xs tabular-nums hover:bg-black/5 active:bg-black/10"

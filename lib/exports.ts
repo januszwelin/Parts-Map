@@ -8,12 +8,7 @@ import type { XYPosition } from "@xyflow/react";
 import { BODY_H, BODY_W, ARROW_INK } from "@/lib/tuning";
 import { derivePositions, partParked, rectEdgePoint } from "@/lib/geometry";
 import { BODY_PATHS, BODY_BACK_DETAIL } from "@/lib/body-paths";
-import {
-  FONT_PX,
-  SHAPE_RADIUS,
-  partIsBack,
-  locationDisplay,
-} from "@/lib/part-utils";
+import { FONT_PX, SHAPE_RADIUS, locationDisplay } from "@/lib/part-utils";
 
 /** Clipboard write with a legacy fallback (non-secure contexts, denied
  *  permission). Resolves true only when the text actually copied — the
@@ -92,10 +87,10 @@ export function relationshipsText(parts: Part[], arrows: Arrow[]): string {
  *  clipboard — replaces the old separate "copy list" and "copy
  *  relationships" actions. */
 export function mapText(parts: Part[], arrows: Arrow[]): string {
-  const head = `My parts map — ${parts.length} part${parts.length === 1 ? "" : "s"}`;
+  const head = `My parts map: ${parts.length} part${parts.length === 1 ? "" : "s"}`;
   const rows = parts.map((p) => {
     const note = p.note ? ` · ${p.note}` : "";
-    return `${p.name} — ${locationDisplay(p)}${note}`;
+    return `${p.name}: ${locationDisplay(p)}${note}`;
   });
   const rel = relationshipsText(parts, arrows);
   return [head, "", ...rows, ...(rel ? ["", "Relationships:", rel] : [])].join(
@@ -261,6 +256,89 @@ const escapeXml = (s: string) =>
       ]!,
   );
 
+/* ————— Arrow labels that don't sit on a card —————
+
+   Both pictures paint arrow labels last, above the cards, so a label
+   landing on a card hides the card's NAME rather than the other way
+   round. That's the wrong thing to lose: an unlabelled arrow still reads
+   as an arrow, an unnamed part reads as nothing. Neither picture can
+   simply reorder its way out of it (paint labels first and the card hides
+   the label instead), so the label moves off the collision. */
+
+type Box = { x: number; y: number; w: number; h: number };
+
+const LABEL_H = 18;
+/** How far a label must stay off a card's edge before it reads as clear. */
+const LABEL_CLEARANCE = 4;
+
+const boxesOverlap = (a: Box, b: Box) =>
+  a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
+
+/** Point on a cubic Bézier at t. The flowchart's midpoint used to be an
+ *  inlined t=0.5 closed form; labels now need other t values too. */
+function cubicAt(
+  p0: XYPosition,
+  p1: XYPosition,
+  p2: XYPosition,
+  p3: XYPosition,
+  t: number,
+): XYPosition {
+  const u = 1 - t;
+  const a = u * u * u;
+  const b = 3 * u * u * t;
+  const c = 3 * u * t * t;
+  const d = t * t * t;
+  return {
+    x: a * p0.x + b * p1.x + c * p2.x + d * p3.x,
+    y: a * p0.y + b * p1.y + c * p2.y + d * p3.y,
+  };
+}
+
+/** Walk an arrow's own path for a seat where its label clears every card.
+ *  The midpoint is tried first (that's where a label belongs), then points
+ *  either side of it; if the whole path is crowded, step perpendicular off
+ *  the line, which always works but reads as slightly untethered. */
+function clearLabelPoint(
+  at: (t: number) => XYPosition,
+  labelW: number,
+  obstacles: Box[],
+): XYPosition {
+  const hits = (p: XYPosition) =>
+    obstacles.some((o) =>
+      boxesOverlap(
+        { x: p.x - labelW / 2, y: p.y - LABEL_H / 2, w: labelW, h: LABEL_H },
+        o,
+      ),
+    );
+  for (const t of [0.5, 0.38, 0.62, 0.28, 0.72]) {
+    const p = at(t);
+    if (!hits(p)) return p;
+  }
+  const p = at(0.5);
+  const before = at(0.46);
+  const after = at(0.54);
+  const dx = after.x - before.x;
+  const dy = after.y - before.y;
+  const len = Math.hypot(dx, dy) || 1;
+  const off = LABEL_H / 2 + 14;
+  for (const side of [1, -1]) {
+    const cand = {
+      x: p.x + ((-dy / len) * off) * side,
+      y: p.y + ((dx / len) * off) * side,
+    };
+    if (!hits(cand)) return cand;
+  }
+  return p;
+}
+
+/** The label's pill + text, centred on `at`. Shared by both pictures. */
+function labelPieces(text: string, at: XYPosition, pw: number): string[] {
+  return [
+    `<rect x="${at.x - pw / 2}" y="${at.y - LABEL_H / 2}" width="${pw}" height="${LABEL_H}" rx="9" fill="#fdfcfa" stroke="#e4e0d8"/>`,
+    `<text x="${at.x}" y="${at.y}" text-anchor="middle" dominant-baseline="central" font-family="${FLOW_FONT_STACK}" font-size="11" fill="#6f6a62">${escapeXml(text)}</text>`,
+  ];
+}
+
 /** The relationship graph as a self-contained SVG string (no CSS vars,
  *  no external refs — safe to rasterize). Null when there are no arrows. */
 function flowchartSvg(
@@ -287,16 +365,26 @@ function flowchartSvg(
   // Arrows are black-only now — one shared marker instead of one per color.
   const defs = `<marker id="fc-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="${ARROW_INK}"/></marker>`;
 
+  // Every card, as an obstacle a label must not land on.
+  const obstacles: Box[] = nodes.map((n) => ({
+    x: ox + n.x - LABEL_CLEARANCE,
+    y: oy + n.y - LABEL_CLEARANCE,
+    w: n.w + LABEL_CLEARANCE * 2,
+    h: n.h + LABEL_CLEARANCE * 2,
+  }));
+
   const pieces: string[] = [];
   // Arrow labels are collected separately and painted last (above the node
   // cards) — otherwise a card overlapping an arrow's midpoint hides its
   // label, since SVG paints in document order.
-  const labelPieces: string[] = [];
+  const labels: string[] = [];
   for (const a of edges) {
     const s = byId.get(a.sourceId)!;
     const t = byId.get(a.targetId)!;
-    let d: string;
-    let mid: { x: number; y: number };
+    let p0: XYPosition;
+    let p1: XYPosition;
+    let p2: XYPosition;
+    let p3: XYPosition;
     if (t.y > s.y) {
       // downward: smooth vertical cubic, bottom center → top center
       const x0 = ox + s.x + s.w / 2;
@@ -304,11 +392,10 @@ function flowchartSvg(
       const x1 = ox + t.x + t.w / 2;
       const y1 = oy + t.y;
       const k = Math.max(24, (y1 - y0) * 0.4);
-      d = `M${x0} ${y0} C${x0} ${y0 + k}, ${x1} ${y1 - k}, ${x1} ${y1}`;
-      mid = {
-        x: (x0 + x1) / 2,
-        y: (y0 + 3 * (y0 + k) + 3 * (y1 - k) + y1) / 8,
-      };
+      p0 = { x: x0, y: y0 };
+      p1 = { x: x0, y: y0 + k };
+      p2 = { x: x1, y: y1 - k };
+      p3 = { x: x1, y: y1 };
     } else {
       // back / same-layer edge (a cycle): bow around the right side
       const x0 = ox + s.x + s.w;
@@ -316,19 +403,23 @@ function flowchartSvg(
       const x1 = ox + t.x + t.w;
       const y1 = oy + t.y + t.h / 2;
       const k = 64;
-      d = `M${x0} ${y0} C${x0 + k} ${y0}, ${x1 + k} ${y1}, ${x1} ${y1}`;
-      mid = { x: (x0 + 3 * (x0 + k) + 3 * (x1 + k) + x1) / 8, y: (y0 + y1) / 2 };
+      p0 = { x: x0, y: y0 };
+      p1 = { x: x0 + k, y: y0 };
+      p2 = { x: x1 + k, y: y1 };
+      p3 = { x: x1, y: y1 };
     }
+    const d = `M${p0.x} ${p0.y} C${p1.x} ${p1.y}, ${p2.x} ${p2.y}, ${p3.x} ${p3.y}`;
     pieces.push(
       `<path d="${d}" fill="none" stroke="${ARROW_INK}" stroke-width="2" marker-end="url(#fc-arrow)"/>`,
     );
     if (a.label) {
-      const label = escapeXml(a.label);
       const pw = Math.ceil(measure(a.label, 11)) + 16;
-      labelPieces.push(
-        `<rect x="${mid.x - pw / 2}" y="${mid.y - 9}" width="${pw}" height="18" rx="9" fill="#fdfcfa" stroke="#e4e0d8"/>`,
-        `<text x="${mid.x}" y="${mid.y}" text-anchor="middle" dominant-baseline="central" font-family="${FLOW_FONT_STACK}" font-size="11" fill="#6f6a62">${label}</text>`,
+      const at = clearLabelPoint(
+        (tt) => cubicAt(p0, p1, p2, p3, tt),
+        pw,
+        obstacles,
       );
+      labels.push(...labelPieces(a.label, at, pw));
     }
   }
   // nodes above the edge lines…
@@ -345,17 +436,24 @@ function flowchartSvg(
     `<rect width="${w}" height="${h}" fill="#f7f5f1"/>` +
     pieces.join("") +
     // …and arrow labels above the nodes, so they're never occluded.
-    labelPieces.join("") +
+    labels.join("") +
     `</svg>`;
   return { svg, w, h };
 }
 
-/** Rasterize an SVG string to a 2× PNG blob — null on any failure.
- *  Shared by the download and native-share paths below. */
+/** Rasterize an SVG string to a PNG blob — null on any failure. Shared by
+ *  the download and native-share paths below.
+ *
+ *  `scale` is the pixel multiplier: the flowchart takes the default 2×
+ *  because its size follows the graph, so more pixels is simply a better
+ *  picture. The map picture passes 1 — it already composes itself into a
+ *  fixed 1920×1080 frame, and doubling that would hand people a 4K file
+ *  nobody asked for. */
 async function svgToPngBlob(
   svg: string,
   w: number,
   h: number,
+  scale = 2,
 ): Promise<Blob | null> {
   const url = URL.createObjectURL(
     new Blob([svg], { type: "image/svg+xml;charset=utf-8" }),
@@ -368,11 +466,11 @@ async function svgToPngBlob(
       img.src = url;
     });
     const canvas = document.createElement("canvas");
-    canvas.width = w * 2;
-    canvas.height = h * 2;
+    canvas.width = w * scale;
+    canvas.height = h * scale;
     const c = canvas.getContext("2d");
     if (!c) return null;
-    c.scale(2, 2);
+    c.scale(scale, scale);
     c.drawImage(img, 0, 0);
     return await new Promise<Blob | null>((resolve) =>
       canvas.toBlob(resolve, "image/png"),
@@ -398,16 +496,17 @@ function downloadBlob(blob: Blob, filename: string): boolean {
   }
 }
 
-/** Rasterize an SVG string at 2× and download it as a PNG. Resolves true
- *  only when the file was actually handed to the browser — the "exported
- *  ✓" feedback must never lie. */
+/** Rasterize an SVG string and download it as a PNG. Resolves true only
+ *  when the file was actually handed to the browser — the "exported ✓"
+ *  feedback must never lie. */
 async function rasterizeSvgToPng(
   svg: string,
   w: number,
   h: number,
   filename: string,
+  scale = 2,
 ): Promise<boolean> {
-  const png = await svgToPngBlob(svg, w, h);
+  const png = await svgToPngBlob(svg, w, h, scale);
   return png ? downloadBlob(png, filename) : false;
 }
 
@@ -420,8 +519,9 @@ async function sharePng(
   w: number,
   h: number,
   filename: string,
+  scale = 2,
 ): Promise<"shared" | "downloaded" | "cancelled" | "failed"> {
-  const png = await svgToPngBlob(svg, w, h);
+  const png = await svgToPngBlob(svg, w, h, scale);
   if (!png) return "failed";
   const file = new File([png], filename, { type: "image/png" });
   if (
@@ -466,11 +566,24 @@ export async function shareFlowchartPng(
 
 /* ——— Spatial map-image export ———
    Unlike the flowchart above (an abstract top-down relationship diagram),
-   this draws what the person actually built: parts on the single body
-   silhouette for the active view, in their real positions — the same
-   geometry the live canvas uses (derivePositions, the traced body paths),
-   redrawn as a flat SVG so it can be rasterized outside the page. Colors
-   are literals for the same reason as the flowchart export. */
+   this draws what the person actually built: parts on the body
+   silhouette, in their real positions — the same geometry the live canvas
+   uses (derivePositions, the traced body paths), redrawn as a flat SVG so
+   it can be rasterized outside the page. Colors are literals for the same
+   reason as the flowchart export.
+
+   BOTH surfaces are drawn, front beside back. The canvas can only ever
+   show you one at a time (the other surface's cards park in the side
+   lanes), and this export used to inherit that: it rendered whichever
+   view you happened to be looking at and dropped every parked card, so
+   half of a two-sided map silently vanished from the picture with nothing
+   to say it had. A file you save and send has no toggle, so it has to
+   carry the whole map.
+
+   The output is a fixed 1920×1080 frame with the content fitted into it,
+   rather than a tight crop at whatever size the map happens to be. Tight
+   crops produced wild aspect ratios that every viewer, chat client and
+   slide deck then re-cropped on its own terms. */
 
 const MAP_MARGIN = 48;
 const MAP_CARD_H = 44;
@@ -478,27 +591,46 @@ const MAP_CARD_MIN_W = 92;
 const MAP_CARD_MAX_W = 200;
 const MAP_CARD_PAD_X = 16;
 const MAP_GAP = 6; // matches ARROW_GAP in floating-edge.tsx
+const MAP_CAPTION_H = 24;
+/** Clear air between the two figures, on top of each panel's own margin. */
+const MAP_PANEL_GUTTER = 80;
+
+const FRAME_W = 1920;
+const FRAME_H = 1080;
+const FRAME_PAD = 64;
+/** A two-part map would otherwise be blown up to fill 1080px of height.
+ *  The content is vector, so scaling up costs no sharpness — only sense. */
+const FRAME_MAX_UPSCALE = 2;
 
 type MapCard = { part: Part; label: string; pos: XYPosition; w: number; h: number };
+type MapPanel = {
+  depth: Depth;
+  cards: MapCard[];
+  byId: Map<string, MapCard>;
+  /** Panel-local bounds, body centred on (0, 0), margins included. */
+  minX: number;
+  maxX: number;
+  minY: number;
+  maxY: number;
+  /** Horizontal shift applied when the two panels are placed side by side. */
+  dx: number;
+};
 
-function mapSvg(
+/** One surface's cards, sized and positioned exactly as the canvas would
+ *  show them if you were looking at that surface. */
+function buildPanel(
+  depth: Depth,
   parts: Part[],
-  arrows: Arrow[],
   bodyScale: number,
-  view: Depth,
-): { svg: string; w: number; h: number } | null {
-  if (!parts.length) return null;
-  const ctx = document.createElement("canvas").getContext("2d");
-  const measure = (text: string, px: number) => {
-    if (!ctx) return text.length * px * 0.55;
-    ctx.font = `${px}px ${FLOW_FONT_STACK}`;
-    return ctx.measureText(text).width;
-  };
-
-  const posMap = derivePositions(parts, bodyScale, view);
-  // Only the shown surface: off-body cards plus on-body cards whose surface
-  // is the active view (parked cards are omitted from the snapshot).
-  const shown = parts.filter((p) => !partParked(p, view));
+  measure: (text: string, px: number) => number,
+): MapPanel {
+  const posMap = derivePositions(parts, bodyScale, depth);
+  // This surface's own cards: on-body parts that live here, plus the
+  // off-body ones, which belong to no surface and so appear on both —
+  // just as they stay on screen through a flip. `bothViews` regions
+  // (limbs, hips, sides) are the same place seen from either side and
+  // likewise show up twice.
+  const shown = parts.filter((p) => !partParked(p, depth));
   const cards: MapCard[] = shown.map((p) => {
     const pos = posMap.get(p.id) ?? { x: 0, y: 0 };
     const px = FONT_PX[p.fontSize];
@@ -513,10 +645,10 @@ function mapSvg(
     const h = p.h ?? MAP_CARD_H;
     return { part: p, label, pos, w, h };
   });
-  const cardById = new Map(cards.map((c) => [c.part.id, c]));
 
-  // Bounds: the single body box (always — the body is context even for an
-  // all-off-body map) plus every card's full extent.
+  // Bounds: the body box (always — the body is context even for an
+  // all-off-body map) plus every card's full extent, then margins, with
+  // room under the feet for the FRONT / BACK caption.
   const half = (BODY_H * bodyScale) / 2;
   const figHalfW = (BODY_W * bodyScale) / 2;
   let minX = -figHalfW;
@@ -529,127 +661,191 @@ function mapSvg(
     minY = Math.min(minY, c.pos.y - c.h / 2);
     maxY = Math.max(maxY, c.pos.y + c.h / 2);
   }
-  const captionH = 24;
-  minX -= MAP_MARGIN;
-  maxX += MAP_MARGIN;
-  minY -= MAP_MARGIN;
-  maxY += MAP_MARGIN + captionH;
-  const w = Math.ceil(maxX - minX);
-  const h = Math.ceil(maxY - minY);
-  const ox = -minX;
-  const oy = -minY;
+  return {
+    depth,
+    cards,
+    byId: new Map(cards.map((c) => [c.part.id, c])),
+    minX: minX - MAP_MARGIN,
+    maxX: maxX + MAP_MARGIN,
+    minY: minY - MAP_MARGIN,
+    maxY: maxY + MAP_MARGIN + MAP_CAPTION_H,
+    dx: 0,
+  };
+}
 
+function mapSvg(
+  parts: Part[],
+  arrows: Arrow[],
+  bodyScale: number,
+): { svg: string; w: number; h: number } | null {
+  if (!parts.length) return null;
+  const ctx = document.createElement("canvas").getContext("2d");
+  const measure = (text: string, px: number) => {
+    if (!ctx) return text.length * px * 0.55;
+    ctx.font = `${px}px ${FLOW_FONT_STACK}`;
+    return ctx.measureText(text).width;
+  };
+
+  const front = buildPanel("front", parts, bodyScale, measure);
+  const back = buildPanel("back", parts, bodyScale, measure);
+  // Front on the left, back on the right — fixed, not keyed to whichever
+  // view was open, so two exports of the same map always look alike.
+  back.dx = front.maxX + MAP_PANEL_GUTTER * bodyScale - back.minX;
+  const panels = [front, back];
+
+  // Both bodies share y = 0, so only x needs composing.
+  const contentMinX = front.minX + front.dx;
+  const contentMaxX = back.maxX + back.dx;
+  const contentMinY = Math.min(front.minY, back.minY);
+  const contentMaxY = Math.max(front.maxY, back.maxY);
+  const cw = contentMaxX - contentMinX;
+  const ch = contentMaxY - contentMinY;
+  const k = Math.min(
+    (FRAME_W - FRAME_PAD * 2) / cw,
+    (FRAME_H - FRAME_PAD * 2) / ch,
+    FRAME_MAX_UPSCALE,
+  );
+  const tx = (FRAME_W - cw * k) / 2 - contentMinX * k;
+  const ty = (FRAME_H - ch * k) / 2 - contentMinY * k;
+
+  const half = (BODY_H * bodyScale) / 2;
   const bodyStroke = 'fill="none" stroke="#3a3733" stroke-opacity="0.35" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"';
-  const figureSvg = (depth: "front" | "back") => {
-    const cx = ox; // single body centered at flow x = 0
-    const cy = oy;
-    const s = bodyScale;
+  const figureSvg = (panel: MapPanel) => {
     const paths = BODY_PATHS.map((d) => `<path d="${d}" ${bodyStroke}/>`).join("");
     const backDetail =
-      depth === "back"
+      panel.depth === "back"
         ? `<g opacity="0.8">${BODY_BACK_DETAIL.map((d) => `<path d="${d}" ${bodyStroke}/>`).join("")}</g>`
         : "";
     // Same transform stack as the live BodyOutline: translate to the
     // figure's center, scale by bodyScale, offset so raw path coords
     // (0..460, 0..1000) center on that point, mirroring for the back.
-    const inner = depth === "back"
-      ? `<g transform="translate(460,0) scale(-1,1)">${paths}${backDetail}</g>`
-      : `${paths}${backDetail}`;
-    const caption = depth.toUpperCase();
+    const inner =
+      panel.depth === "back"
+        ? `<g transform="translate(460,0) scale(-1,1)">${paths}${backDetail}</g>`
+        : `${paths}${backDetail}`;
     return (
-      `<g transform="translate(${cx} ${cy}) scale(${s})">` +
+      `<g transform="translate(${panel.dx} 0) scale(${bodyScale})">` +
       `<g transform="translate(-230,-500)">${inner}</g>` +
       `</g>` +
-      `<text x="${cx}" y="${cy + half + 20}" text-anchor="middle" font-family="${FLOW_FONT_STACK}" font-size="12" letter-spacing="2" fill="#847d72">${caption}</text>`
+      `<text x="${panel.dx}" y="${half + 20}" text-anchor="middle" font-family="${FLOW_FONT_STACK}" font-size="12" letter-spacing="2" fill="#847d72">${panel.depth.toUpperCase()}</text>`
     );
   };
+
+  /** A card's centre in composed coordinates. */
+  const at = (c: MapCard, panel: MapPanel): XYPosition => ({
+    x: c.pos.x + panel.dx,
+    y: c.pos.y,
+  });
+
+  const cardBoxes: Box[] = panels.flatMap((panel) =>
+    panel.cards.map((c) => {
+      const p = at(c, panel);
+      return {
+        x: p.x - c.w / 2 - LABEL_CLEARANCE,
+        y: p.y - c.h / 2 - LABEL_CLEARANCE,
+        w: c.w + LABEL_CLEARANCE * 2,
+        h: c.h + LABEL_CLEARANCE * 2,
+      };
+    }),
+  );
 
   const arrowPieces: string[] = [];
   // Labels ride above the cards (painted last) so an overlapping card can't
   // hide them — SVG paints in document order.
-  const arrowLabelPieces: string[] = [];
+  const arrowLabels: string[] = [];
   // Arrows are black-only now — one shared marker instead of one per color.
   const arrowDefs = `<marker id="map-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="${ARROW_INK}"/></marker>`;
   for (const a of arrows) {
-    const sc = cardById.get(a.sourceId);
-    const tc = cardById.get(a.targetId);
-    if (!sc || !tc) continue;
+    // Draw each arrow exactly once. Inside one panel where both ends live
+    // there; otherwise across the gap, from each end's own figure — which
+    // is the honest picture of a front part linked to a back one.
+    const home = panels.find(
+      (p) => p.byId.has(a.sourceId) && p.byId.has(a.targetId),
+    );
+    const sPanel = home ?? panels.find((p) => p.byId.has(a.sourceId));
+    const tPanel = home ?? panels.find((p) => p.byId.has(a.targetId));
+    if (!sPanel || !tPanel) continue;
+    const sc = sPanel.byId.get(a.sourceId)!;
+    const tc = tPanel.byId.get(a.targetId)!;
+    const sCenter = at(sc, sPanel);
+    const tCenter = at(tc, tPanel);
     const sp = rectEdgePoint(
-      sc.pos,
+      sCenter,
       sc.w + MAP_GAP * 2,
       sc.h + MAP_GAP * 2,
-      tc.pos,
+      tCenter,
     );
     const tp = rectEdgePoint(
-      tc.pos,
+      tCenter,
       tc.w + MAP_GAP * 2,
       tc.h + MAP_GAP * 2,
-      sc.pos,
+      sCenter,
     );
-    const mx = (sp.x + tp.x) / 2 + ox;
-    const my = (sp.y + tp.y) / 2 + oy;
     arrowPieces.push(
-      `<path d="M${sp.x + ox} ${sp.y + oy} L${tp.x + ox} ${tp.y + oy}" fill="none" stroke="${ARROW_INK}" stroke-width="2" marker-end="url(#map-arrow)"/>`,
+      `<path d="M${sp.x} ${sp.y} L${tp.x} ${tp.y}" fill="none" stroke="${ARROW_INK}" stroke-width="2" marker-end="url(#map-arrow)"/>`,
     );
     if (a.label) {
-      const label = escapeXml(a.label);
       const pw = Math.ceil(measure(a.label, 11)) + 16;
-      arrowLabelPieces.push(
-        `<rect x="${mx - pw / 2}" y="${my - 9}" width="${pw}" height="18" rx="9" fill="#fdfcfa" stroke="#e4e0d8"/>`,
-        `<text x="${mx}" y="${my}" text-anchor="middle" dominant-baseline="central" font-family="${FLOW_FONT_STACK}" font-size="11" fill="#6f6a62">${label}</text>`,
+      const seat = clearLabelPoint(
+        (t) => ({ x: sp.x + (tp.x - sp.x) * t, y: sp.y + (tp.y - sp.y) * t }),
+        pw,
+        cardBoxes,
       );
+      arrowLabels.push(...labelPieces(a.label, seat, pw));
     }
   }
 
-  const cardPieces = cards.map((c) => {
-    const x = c.pos.x - c.w / 2 + ox;
-    const y = c.pos.y - c.h / 2 + oy;
-    // SHAPE_RADIUS's "999px"/"pill" clamps to h/2 automatically once it
-    // exceeds half the rect's own height — SVG's own rx-clamping rule —
-    // so parsing it straight through is enough; only "50%" (ellipse)
-    // needs the dedicated <ellipse> element below instead of rx.
-    const r = parseFloat(SHAPE_RADIUS[c.part.shape]);
-    const shape =
-      c.part.shape === "ellipse"
-        ? `<ellipse cx="${c.pos.x + ox}" cy="${c.pos.y + oy}" rx="${c.w / 2}" ry="${c.h / 2}" fill="${c.part.color}" stroke="rgba(58,55,51,0.08)"/>`
-        : `<rect x="${x}" y="${y}" width="${c.w}" height="${c.h}" rx="${r}" fill="${c.part.color}" stroke="rgba(58,55,51,0.08)"/>`;
-    const back = partIsBack(c.part)
-      ? `<rect x="${c.pos.x + ox + c.w / 2 - 30}" y="${c.pos.y + oy - c.h / 2 - 10}" width="30" height="14" rx="7" fill="#6f6a62"/>` +
-        `<text x="${c.pos.x + ox + c.w / 2 - 15}" y="${c.pos.y + oy - c.h / 2 - 3}" text-anchor="middle" dominant-baseline="central" font-family="${FLOW_FONT_STACK}" font-size="8" fill="#fff">back</text>`
-      : "";
-    return (
-      shape +
-      `<text x="${c.pos.x + ox}" y="${c.pos.y + oy}" text-anchor="middle" dominant-baseline="central" font-family="${FLOW_FONT_STACK}" font-size="${FONT_PX[c.part.fontSize]}" font-weight="${c.part.bold ? 600 : 400}"${c.part.underline ? ' text-decoration="underline"' : ""} fill="#3a3733">${escapeXml(c.label)}</text>` +
-      back
-    );
-  });
+  const cardPieces = panels.flatMap((panel) =>
+    panel.cards.map((c) => {
+      const p = at(c, panel);
+      const x = p.x - c.w / 2;
+      const y = p.y - c.h / 2;
+      // SHAPE_RADIUS's "999px"/"pill" clamps to h/2 automatically once it
+      // exceeds half the rect's own height — SVG's own rx-clamping rule —
+      // so parsing it straight through is enough; only "50%" (ellipse)
+      // needs the dedicated <ellipse> element below instead of rx.
+      const r = parseFloat(SHAPE_RADIUS[c.part.shape]);
+      const shape =
+        c.part.shape === "ellipse"
+          ? `<ellipse cx="${p.x}" cy="${p.y}" rx="${c.w / 2}" ry="${c.h / 2}" fill="${c.part.color}" stroke="rgba(58,55,51,0.08)"/>`
+          : `<rect x="${x}" y="${y}" width="${c.w}" height="${c.h}" rx="${r}" fill="${c.part.color}" stroke="rgba(58,55,51,0.08)"/>`;
+      // No "back" tag on the card any more: the figure a card is standing
+      // on says which surface it is, and inside the BACK panel the tag
+      // would have been on every single card.
+      return (
+        shape +
+        `<text x="${p.x}" y="${p.y}" text-anchor="middle" dominant-baseline="central" font-family="${FLOW_FONT_STACK}" font-size="${FONT_PX[c.part.fontSize]}" font-weight="${c.part.bold ? 600 : 400}"${c.part.underline ? ' text-decoration="underline"' : ""} fill="#3a3733">${escapeXml(c.label)}</text>`
+      );
+    }),
+  );
 
   const svg =
-    `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}">` +
+    `<svg xmlns="http://www.w3.org/2000/svg" width="${FRAME_W}" height="${FRAME_H}" viewBox="0 0 ${FRAME_W} ${FRAME_H}">` +
     `<defs>${arrowDefs}</defs>` +
-    `<rect width="${w}" height="${h}" fill="#f7f5f1"/>` +
-    figureSvg(view) +
+    `<rect width="${FRAME_W}" height="${FRAME_H}" fill="#f7f5f1"/>` +
+    `<g transform="translate(${tx} ${ty}) scale(${k})">` +
+    panels.map(figureSvg).join("") +
     arrowPieces.join("") +
     cardPieces.join("") +
     // arrow labels last — above the cards, so they're never occluded.
-    arrowLabelPieces.join("") +
+    arrowLabels.join("") +
+    `</g>` +
     `</svg>`;
-  return { svg, w, h };
+  return { svg, w: FRAME_W, h: FRAME_H };
 }
 
-/** Rasterize the spatial map (body + parts + arrows, in their real
- *  positions) at 2× and download it as a PNG — a snapshot of the actual
- *  canvas, not the abstract flowchart above. Resolves true only when the
- *  file was actually handed to the browser. */
+/** Rasterize the spatial map (both figures, parts and arrows in their real
+ *  positions) into a 1920×1080 PNG and download it — a picture of the
+ *  actual canvas, not the abstract flowchart above. Resolves true only
+ *  when the file was actually handed to the browser. */
 export async function downloadMapPng(
   parts: Part[],
   arrows: Arrow[],
   bodyScale: number,
-  view: Depth,
 ): Promise<boolean> {
-  const built = mapSvg(parts, arrows, bodyScale, view);
+  const built = mapSvg(parts, arrows, bodyScale);
   if (!built) return false;
-  return rasterizeSvgToPng(built.svg, built.w, built.h, "parts-map.png");
+  return rasterizeSvgToPng(built.svg, built.w, built.h, "parts-map.png", 1);
 }
 
 /** Share the spatial map PNG via the OS share sheet (download fallback). */
@@ -657,9 +853,8 @@ export async function shareMapPng(
   parts: Part[],
   arrows: Arrow[],
   bodyScale: number,
-  view: Depth,
 ): Promise<"shared" | "downloaded" | "cancelled" | "failed"> {
-  const built = mapSvg(parts, arrows, bodyScale, view);
+  const built = mapSvg(parts, arrows, bodyScale);
   if (!built) return "failed";
-  return sharePng(built.svg, built.w, built.h, "parts-map.png");
+  return sharePng(built.svg, built.w, built.h, "parts-map.png", 1);
 }

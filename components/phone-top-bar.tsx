@@ -90,7 +90,7 @@ export function PhoneTopBar({
         style={{ ...panelStyle, touchAction: "manipulation" }}
       >
         <button
-          aria-label="Home — my maps"
+          aria-label="Home: my maps"
           className={iconBtn}
           style={{ color: "var(--ink-soft)" }}
           onClick={onHome}
@@ -98,7 +98,7 @@ export function PhoneTopBar({
           <HomeIcon />
         </button>
         <button
-          aria-label={`Map: ${mapTitle} — rename`}
+          aria-label={`Rename map: ${mapTitle}`}
           title={mapTitle}
           className="min-w-0 flex-1 truncate rounded-xl px-2 py-1.5 text-left text-sm transition-colors hover:bg-black/5 active:bg-black/10"
           style={{ color: "var(--ink)" }}

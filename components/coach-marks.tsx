@@ -84,7 +84,7 @@ export const TOUR_STEPS: TourStep[] = [
     // Layout-neutral: the anchor is the Add button on desktop and the +
     // button on phone (both carry data-tour="add"); phone reveals a name
     // field in the Create sheet first.
-    text: () => "Add your first part — give it a name.",
+    text: () => "Add your first part, give it a name.",
     done: (s, b) => s.partsCount > b.partsCount,
   },
   {
@@ -93,13 +93,13 @@ export const TOUR_STEPS: TourStep[] = [
     // orchestrator glides the camera to the fresh card on entry.
     id: "place",
     anchor: (s) => (s.lastAddedId ? `node:${s.lastAddedId}` : undefined),
-    text: () => "Drag the card onto the body — it snaps to the nearest point.",
+    text: () => "Drag the card onto the body, it snaps to the nearest point.",
     done: (s, b) => s.onBodyCount > b.onBodyCount,
   },
   {
     id: "edit",
     anchor: (s) => (s.lastAddedId ? `node:${s.lastAddedId}` : undefined),
-    text: () => "Tap the card to open its editor — color, notes, location.",
+    text: () => "Tap the card to open its editor: color, notes, location.",
     done: (s) => s.selectedId !== null,
   },
   {
@@ -126,7 +126,7 @@ export const TOUR_STEPS: TourStep[] = [
     text: (s) =>
       s.listOpen
         ? "Tap ⋯ for share & export options."
-        : "Your parts also live in the list — open it with the list button.",
+        : "Your parts also live in the list, open it with the list button.",
     done: (s) => s.exportMenuOpen,
   },
   {
@@ -172,7 +172,7 @@ export const PHONE_TOUR_STEPS: TourStep[] = [
   {
     id: "place",
     anchor: (s) => (s.lastAddedId ? `node:${s.lastAddedId}` : undefined),
-    text: () => "Drag the card onto the body — it snaps to the nearest point.",
+    text: () => "Drag the card onto the body, it snaps to the nearest point.",
     // Completion includes the auto-select (the orchestrator opens the
     // editor after the landing settles) so the next step's baseline
     // captures a non-null selection — its "closed the editor" done can't
@@ -188,7 +188,7 @@ export const PHONE_TOUR_STEPS: TourStep[] = [
     anchor: () => "edit-sheet",
     sheet: () => "edit",
     text: () =>
-      "This is the part's editor — colour, notes, location and more. Tap Done, or the space above, when you're finished.",
+      "This is the part's editor: colour, notes, location and more. Tap Done, or the space above, when you're finished.",
     done: (s) => s.selectedId === null,
     // The scrim carries data-sheet-dismiss — that's the "space above".
     allow: () => ['[data-tour="edit-sheet"]', "[data-sheet-dismiss]"],
@@ -198,8 +198,8 @@ export const PHONE_TOUR_STEPS: TourStep[] = [
     anchor: () => "add",
     text: (s) =>
       s.partsCount === 1
-        ? "Tap + again — a second part."
-        : "Tap + again — add another part.",
+        ? "Tap + again: a second part."
+        : "Tap + again: add another part.",
     done: (s) => s.createSheetOpen,
     allow: () => ['[data-tour="add"]'],
   },
@@ -231,7 +231,7 @@ export const PHONE_TOUR_STEPS: TourStep[] = [
     anchor: () => "connect",
     sheet: () => "edit",
     text: () =>
-      "Draw your first arrow — pick the other part under “Draw arrow to…”.",
+      "Draw your first arrow: pick the other part under “Draw arrow to…”.",
     done: (s, b) => s.arrowsCount > b.arrowsCount,
     // Only the connect field acts; the sheet still scrolls so short
     // screens can reach it. No dismiss selectors — losing the sheet here
@@ -255,9 +255,9 @@ export const PHONE_TOUR_STEPS: TourStep[] = [
     sheet: (s) => (s.listOpen ? "list" : null),
     text: (s) =>
       !s.listOpen
-        ? "Your parts also live in the list — open it with ☰."
+        ? "Your parts also live in the list, open it with ☰."
         : s.exportMenuOpen
-          ? "Share as text, or export an image — tap ‹ back when you're done."
+          ? "Share as text, or export an image. Tap ‹ back when you're done."
           : "Tap ⋯ for share & export options.",
     done: (s) => s.exportMenuSeen && !s.exportMenuOpen,
     allow: (s) =>

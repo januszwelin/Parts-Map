@@ -15,7 +15,7 @@ import { BottomSheet } from "@/components/bottom-sheet";
 
 const HELPER = (
   <>
-    One part per line. Optionally add a location after a comma or tab — e.g.{" "}
+    One part per line. Optionally add a location after a comma or tab, e.g.{" "}
     <span className="font-mono">Protector, solar plexus</span>. Anything
     unmatched lands in free space below the figure, ready to place.
   </>

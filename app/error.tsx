@@ -52,8 +52,8 @@ export default function Error({
           style={{ color: "var(--ink-soft)" }}
         >
           The app hit an unexpected error. Trying again often clears it. If you
-          had a map open and hadn&apos;t saved it, it may not have survived —
-          sorry.
+          had a map open and hadn&apos;t saved it, it may not have survived.
+          Sorry.
         </p>
 
         <div className="mt-7 flex flex-wrap items-center justify-center gap-2.5">

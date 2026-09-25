@@ -158,7 +158,7 @@ export function LiftOverlay({
               }}
             >
               {target.kind === "free"
-                ? "off body — place freely"
+                ? "off body, place freely"
                 : regionLabel(target.key)}
             </div>
           )}

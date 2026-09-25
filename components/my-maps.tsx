@@ -229,7 +229,7 @@ export function MyMapsModal({
           )}
           {rows && rows.length === 0 && (
             <p className="py-6 text-center text-xs" style={{ color: "var(--ink-faint)" }}>
-              No cloud maps yet — save your current one above.
+              No cloud maps yet, save your current one above.
             </p>
           )}
           {rows?.map((row) => (
@@ -241,7 +241,7 @@ export function MyMapsModal({
               {confirmOpen?.id === row.id ? (
                 <div className="flex flex-col gap-2 py-1.5">
                   <span className="text-xs" style={{ color: "var(--ink-soft)" }}>
-                    Unsaved changes — open anyway?
+                    Unsaved changes, open anyway?
                   </span>
                   <div className="flex gap-2">
                     <button
@@ -413,7 +413,7 @@ export function MyMapsModal({
           )}
           {rows && rows.length === 0 && (
             <p className="py-4 text-center text-xs" style={{ color: "var(--ink-faint)" }}>
-              No cloud maps yet — save your current one above.
+              No cloud maps yet, save your current one above.
             </p>
           )}
           {rows?.map((row) => (
@@ -421,7 +421,7 @@ export function MyMapsModal({
               {confirmOpen?.id === row.id ? (
                 <div className="flex items-center gap-2 px-1 py-1">
                   <span className="flex-1 text-[12px]" style={{ color: "var(--ink-soft)" }}>
-                    Unsaved changes — open anyway?
+                    Unsaved changes, open anyway?
                   </span>
                   <button
                     className="rounded-md px-2 py-1 text-[11px] disabled:opacity-60 pointer-coarse:min-h-9"

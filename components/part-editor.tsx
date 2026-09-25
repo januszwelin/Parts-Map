@@ -227,7 +227,7 @@ function ConnectField({
       {others.map((o) => (
         <option key={o.id} value={o.id} disabled={linked.has(o.id)}>
           → {o.name}
-          {linked.has(o.id) ? " — linked" : ""}
+          {linked.has(o.id) ? " (linked)" : ""}
         </option>
       ))}
     </select>

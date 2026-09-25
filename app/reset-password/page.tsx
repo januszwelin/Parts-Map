@@ -6,7 +6,7 @@ import { ResetPasswordForm } from "./reset-password-form";
    string, so it must not land in a search index or a cache. (Referrer-
    Policy: no-referrer in next.config.ts keeps it out of referrer logs.) */
 export const metadata: Metadata = {
-  title: "Reset password — Parts Map",
+  title: "Reset password · Parts Map",
   robots: { index: false, follow: false },
 };
 

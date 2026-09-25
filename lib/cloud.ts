@@ -35,7 +35,7 @@ async function asJson<T>(res: Response): Promise<T> {
       throw new CloudError("Sign in to use cloud maps.", 401);
     }
     if (res.status === 404) {
-      throw new CloudError("That map is gone — it may have been deleted.", 404);
+      throw new CloudError("That map is gone, it may have been deleted.", 404);
     }
     const body = await res.json().catch(() => null);
     throw new CloudError(

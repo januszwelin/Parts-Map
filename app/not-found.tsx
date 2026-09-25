@@ -15,7 +15,7 @@ import { BrandVignette } from "@/components/brand-vignette";
    canvas. */
 
 export const metadata: Metadata = {
-  title: "Not found — Parts Map",
+  title: "Not found · Parts Map",
   robots: { index: false, follow: false },
 };
 
@@ -41,7 +41,7 @@ export default function NotFound() {
           style={{ color: "var(--ink-soft)" }}
         >
           The link may be old, or the address slightly off. Nothing of yours has
-          been lost — your maps are where you left them.
+          been lost: your maps are where you left them.
         </p>
         <Link
           href="/"

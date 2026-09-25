@@ -16,7 +16,19 @@
    Screen space removes the whole class of problem: a sibling of
    <ReactFlow>, so it never competes with the canvas for stacking order,
    never pans away, and has finger-sized segments on every device. `F`
-   remains as the desktop keyboard route. */
+   remains as the desktop keyboard route.
+
+   One rule comes with that seat: parts-map-app must render this BEFORE
+   the Toolbar and PhoneTopBar. All three are z-20 chrome, so DOM order
+   settles who paints on top, and a bar's dropdowns live inside the bar's
+   own stacking context — a dropdown can never out-stack a later sibling
+   no matter what z-index it carries. Rendered last, this pill sat on top
+   of the Settings/export/account panels that open into its band.
+
+   Its geometry is load-bearing elsewhere: the band runs from
+   max(0.5rem, safe-top) + 56px to + 108px (56 + p-1 + h-11 + p-1), and
+   the empty-state hint in parts-map-app clears it by sitting at + 128px.
+   Move one and move the other. */
 
 import React from "react";
 import { cardStyle } from "@/lib/ui";

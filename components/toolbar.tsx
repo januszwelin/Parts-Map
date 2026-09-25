@@ -224,7 +224,7 @@ export function Toolbar(props: {
     const { error } = await authClient.deleteUser({ password: deletePassword });
     if (error) {
       setDeleting(false);
-      setDeleteError(error.message ?? "Couldn't delete — check your password.");
+      setDeleteError(error.message ?? "Couldn't delete, check your password.");
       return;
     }
     // The cloud maps are gone; the local draft would otherwise survive the
@@ -331,9 +331,9 @@ export function Toolbar(props: {
         <div className="flex shrink-0 items-center gap-0.5">
           <button
             aria-label={
-              props.undoLabel ? `Undo — ${props.undoLabel}` : "Undo"
+              props.undoLabel ? `Undo: ${props.undoLabel}` : "Undo"
             }
-            title={`${props.undoLabel ? `Undo — ${props.undoLabel}` : "Undo"} (Ctrl+Z)`}
+            title={`${props.undoLabel ? `Undo: ${props.undoLabel}` : "Undo"} (Ctrl+Z)`}
             disabled={!props.canUndo}
             className={iconBtn}
             style={{ color: "var(--ink-soft)" }}
@@ -346,9 +346,9 @@ export function Toolbar(props: {
           </button>
           <button
             aria-label={
-              props.redoLabel ? `Redo — ${props.redoLabel}` : "Redo"
+              props.redoLabel ? `Redo: ${props.redoLabel}` : "Redo"
             }
-            title={`${props.redoLabel ? `Redo — ${props.redoLabel}` : "Redo"} (Ctrl+Y)`}
+            title={`${props.redoLabel ? `Redo: ${props.redoLabel}` : "Redo"} (Ctrl+Y)`}
             disabled={!props.canRedo}
             className={iconBtn}
             style={{ color: "var(--ink-soft)" }}
@@ -361,6 +361,15 @@ export function Toolbar(props: {
           </button>
         </div>
         <div className="h-5 w-px shrink-0" style={{ background: "var(--line)" }} />
+        {/* Field + button are one tour anchor, not two: the first step
+            asks you to name a part AND press Add, so a spotlight around
+            the button alone left the field it wants you to type in out in
+            the dim. The wrapper re-supplies the row's own gap-x-1.5
+            between its two children. */}
+        <div
+          data-tour="add"
+          className="flex min-w-0 shrink items-center gap-x-1.5"
+        >
         <div className="relative w-44 min-w-24 shrink">
         <input
           className="w-full rounded-lg px-3 py-1.5 text-sm outline-none"
@@ -394,7 +403,6 @@ export function Toolbar(props: {
         )}
         </div>
         <button
-          data-tour="add"
           title="Add a part (Enter)"
           className="shrink-0 rounded-lg px-3 py-1.5 text-xs text-white transition-opacity hover:opacity-90"
           style={{ background: "var(--accent-strong)" }}
@@ -402,9 +410,10 @@ export function Toolbar(props: {
         >
           Add
         </button>
+        </div>
         <button
           aria-label="Import parts"
-          title="Import parts — paste a list, one per line"
+          title="Import parts: paste a list, one per line"
           className={iconBtn}
           style={{ color: "var(--ink-soft)" }}
           onClick={props.onImportOpen}

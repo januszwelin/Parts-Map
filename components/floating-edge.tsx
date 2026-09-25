@@ -82,7 +82,7 @@ function ArrowLabelInput({
         color: "var(--ink-soft)",
       }}
       aria-label="Arrow label"
-      placeholder="label — e.g. manages"
+      placeholder="label, e.g. manages"
       maxLength={40}
       enterKeyHint="done"
       // How this person's parts relate — stays on the device.

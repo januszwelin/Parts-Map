@@ -10,7 +10,7 @@
    ════════════════════════════════════════════════════════════════════ */
 
 import { useEffect, useRef, useState } from "react";
-import type { Arrow, Part, Depth } from "@/lib/types";
+import type { Arrow, Part } from "@/lib/types";
 import {
   mapText,
   shareText,
@@ -281,7 +281,7 @@ export function CreateSheet({
           </p>
         ) : (
           <p className="pb-3 text-center text-[11px]" style={{ color: "var(--ink-faint)" }}>
-            It appears on the board — drag it onto the body.
+            It appears on the board, drag it onto the body.
           </p>
         )}
         <div className="grid grid-cols-2 gap-2">
@@ -307,7 +307,6 @@ export function ShareSheet({
   parts,
   arrows,
   bodyScale,
-  view,
   onSaveToCloud,
   onSaveFile,
   onLoadFile,
@@ -318,7 +317,6 @@ export function ShareSheet({
   parts: Part[];
   arrows: Arrow[];
   bodyScale: number;
-  view: Depth;
   onSaveToCloud: () => void;
   onSaveFile: () => void;
   onLoadFile: (file: File) => void;
@@ -358,7 +356,7 @@ export function ShareSheet({
   const shareAsText = async () =>
     markShare("text", await shareText(mapText(parts, arrows)));
   const shareMap = async () =>
-    markShare("smap", await shareMapPng(parts, arrows, bodyScale, view));
+    markShare("smap", await shareMapPng(parts, arrows, bodyScale));
   const shareFlow = async () =>
     markShare("sflow", await shareFlowchartPng(parts, arrows));
   const exportFlow = async () => {
@@ -366,7 +364,7 @@ export function ShareSheet({
     mark("flow", ok, ok ? "Exported ✓" : "Couldn't export");
   };
   const exportMap = async () => {
-    const ok = await downloadMapPng(parts, arrows, bodyScale, view);
+    const ok = await downloadMapPng(parts, arrows, bodyScale);
     mark("map", ok, ok ? "Exported ✓" : "Couldn't export");
   };
 
@@ -502,7 +500,7 @@ export function MoreSheet({
     const { error } = await authClient.deleteUser({ password: deletePassword });
     if (error) {
       setDeleting(false);
-      setDeleteError(error.message ?? "Couldn't delete — check your password.");
+      setDeleteError(error.message ?? "Couldn't delete, check your password.");
       return;
     }
     clearDraft();

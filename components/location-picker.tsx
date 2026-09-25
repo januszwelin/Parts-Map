@@ -84,7 +84,7 @@ export function LocationPicker({
           color: "var(--ink)",
         }}
         value={query}
-        placeholder="search, or describe it — “behind me”…"
+        placeholder="search, or describe it: “behind me”…"
         aria-label="Search locations"
         enterKeyHint="search"
         inputMode="search"
@@ -117,7 +117,7 @@ export function LocationPicker({
         )}
         {noMatches && (
           <p className="px-1 pb-2 text-[11px]" style={{ color: "var(--ink-faint)" }}>
-            No match — browse below, or leave it as is.
+            No match: browse below, or leave it as is.
           </p>
         )}
         {(noMatches ? REGION_SECTIONS : sections).map((g) => (

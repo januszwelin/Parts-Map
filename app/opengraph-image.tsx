@@ -16,7 +16,7 @@ import { Mark } from "@/app/icons/mark";
    hexes, which mirror globals.css (--canvas / --ink / --ink-soft /
    --line). */
 
-export const alt = "Parts Map — a spatial canvas for IFS parts work";
+export const alt = "Parts Map: a spatial canvas for IFS parts work";
 export const size = { width: 1200, height: 630 };
 export const contentType = "image/png";
 
