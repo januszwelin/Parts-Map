@@ -159,6 +159,9 @@ export function RenameSheet({
             onChange={(e) => setText(e.target.value)}
             onKeyDown={(e) => {
               if (e.key === "Enter") {
+                // Same trap as the Create sheet: closing restores focus to
+                // the title button, which this Enter would then press.
+                e.preventDefault();
                 commit();
                 onClose();
               } else if (e.key === "Escape") {
@@ -258,7 +261,15 @@ export function CreateSheet({
               if (nameError) setNameError(false);
               onNameChange(e.target.value);
             }}
-            onKeyDown={(e) => e.key === "Enter" && submit()}
+            onKeyDown={(e) => {
+              if (e.key !== "Enter") return;
+              // Submitting closes the sheet, and its focus-restore hands
+              // focus back to the + button mid-keystroke. Without this the
+              // Enter's default action then "clicks" + and reopens the
+              // sheet over the part it just added.
+              e.preventDefault();
+              submit();
+            }}
           />
           <button
             data-tour="create-add"
@@ -281,7 +292,7 @@ export function CreateSheet({
           </p>
         ) : (
           <p className="pb-3 text-center text-[11px]" style={{ color: "var(--ink-faint)" }}>
-            It appears on the board, drag it onto the body.
+            It appears on the board. Drag it onto the body.
           </p>
         )}
         <div className="grid grid-cols-2 gap-2">
@@ -500,7 +511,7 @@ export function MoreSheet({
     const { error } = await authClient.deleteUser({ password: deletePassword });
     if (error) {
       setDeleting(false);
-      setDeleteError(error.message ?? "Couldn't delete, check your password.");
+      setDeleteError(error.message ?? "Couldn't delete. Check your password.");
       return;
     }
     clearDraft();

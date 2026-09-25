@@ -224,7 +224,7 @@ export function Toolbar(props: {
     const { error } = await authClient.deleteUser({ password: deletePassword });
     if (error) {
       setDeleting(false);
-      setDeleteError(error.message ?? "Couldn't delete, check your password.");
+      setDeleteError(error.message ?? "Couldn't delete. Check your password.");
       return;
     }
     // The cloud maps are gone; the local draft would otherwise survive the

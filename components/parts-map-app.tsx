@@ -288,6 +288,9 @@ function PartsMapApp() {
      handlers below, so gesture code reads the value it just set. */
   const [expandedDeck, setExpandedDeck] = useState<string | null>(null);
   const expandedDeckRef = useRef<string | null>(null);
+  // True while a desktop marquee is being drawn: its select changes are
+  // a sweep, not a tap, so a closed deck must not decline them.
+  const marqueeRef = useRef(false);
   const [placeRank, setPlaceRank] = useState<ReadonlyMap<string, number>>(
     new Map(),
   );
@@ -299,16 +302,6 @@ function PartsMapApp() {
     placeRankRef.current = m;
     setPlaceRank(m);
   }, []);
-  /** Deck options for derivePositions from the live refs, with `deck`
-   *  as the fanned-out one (default: whichever is fanned out now). */
-  const deckOpts = useCallback(
-    (deck: string | null = expandedDeckRef.current): DeckOpts => ({
-      expanded: deck ? new Set([deck]) : undefined,
-      sizeOf: (id) => measuredDimsRef.current.get(id),
-      rank: (id) => placeRankRef.current.get(id),
-    }),
-    [],
-  );
   const [lift, setLift] = useState<{ id: string; isTouch: boolean } | null>(
     null,
   );
@@ -717,6 +710,25 @@ function PartsMapApp() {
   }, []);
 
   const liftInfoRef = useRef<{ id: string; isTouch: boolean } | null>(null);
+  /** Deck options for derivePositions from the live refs, with `deck`
+   *  as the fanned-out one (default: whichever is fanned out now). */
+  const deckOpts = useCallback(
+    (
+      deck: string | null = expandedDeckRef.current,
+      skip: string | undefined = liftInfoRef.current?.id,
+    ): DeckOpts => ({
+      // A tour keeps every deck fanned (see deckState).
+      expanded: tourActiveRef.current
+        ? "all"
+        : deck
+          ? new Set([deck])
+          : undefined,
+      sizeOf: (id) => measuredDimsRef.current.get(id),
+      rank: (id) => placeRankRef.current.get(id),
+      skip,
+    }),
+    [],
+  );
   const cardPosRef = useRef<XYPosition>({ x: 0, y: 0 });
   const indPosRef = useRef<XYPosition>({ x: 0, y: 0 });
   const indVelRef = useRef<XYPosition>({ x: 0, y: 0 });
@@ -816,8 +828,11 @@ function PartsMapApp() {
     if (!el) return;
     const w = el.clientWidth;
     const h = el.clientHeight;
-    const zoom = Math.min(1.1, (h * 0.82) / BODY_H, (w * 0.92) / SINGLE_SCENE_W);
-    rf.setViewport({ x: w / 2, y: h / 2, zoom });
+    // Frame into the box the chrome leaves free (same insets as fitAll),
+    // so the head never opens under the toolbar + Front/Back band.
+    const usableH = Math.max(120, h - CHROME_INSETS.top - CHROME_INSETS.bottom);
+    const zoom = Math.min(1.1, (usableH * 0.96) / BODY_H, (w * 0.92) / SINGLE_SCENE_W);
+    rf.setViewport({ x: w / 2, y: CHROME_INSETS.top + usableH / 2, zoom });
   }, [rf]);
 
   /* Frame once on mount, then RE-frame whenever the visible viewport settles
@@ -887,6 +902,9 @@ function PartsMapApp() {
     null,
   );
   const viewAnimRafRef = useRef(0);
+  // Where an in-flight glide last drew each card — a glide that starts
+  // mid-glide picks up from here, not from a layout nobody is looking at.
+  const viewAnimLiveRef = useRef<Map<string, XYPosition> | null>(null);
   const glideRafRef = useRef(0);
   /** Glide the camera to a viewport with an easeOutCubic tween; reduced
    *  motion jumps straight there. One glide at a time — a new call (or a
@@ -941,6 +959,12 @@ function PartsMapApp() {
       to: Map<string, XYPosition>,
       skip?: string,
     ) => {
+      // Cards still mid-glide start from where they are drawn right now.
+      const live = viewAnimLiveRef.current;
+      if (live) {
+        from = new Map(from);
+        for (const [id, pos] of live) if (id !== skip) from.set(id, pos);
+      }
       const movers = partsRef.current.filter((p) => {
         if (p.offBody || p.id === skip) return false;
         const a = from.get(p.id);
@@ -953,6 +977,7 @@ function PartsMapApp() {
       const reduced =
         window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false;
       if (reduced) {
+        viewAnimLiveRef.current = null;
         setViewAnim(null);
         return;
       }
@@ -960,6 +985,7 @@ function PartsMapApp() {
       // doesn't snap to the destination before the first animation frame.
       const seed = new Map<string, XYPosition>();
       for (const p of movers) seed.set(p.id, from.get(p.id)!);
+      viewAnimLiveRef.current = seed;
       setViewAnim(seed);
       const start = performance.now();
       const step = (now: number) => {
@@ -971,6 +997,7 @@ function PartsMapApp() {
           const b = to.get(p.id)!;
           m.set(p.id, { x: a.x + (b.x - a.x) * e, y: a.y + (b.y - a.y) * e });
         }
+        viewAnimLiveRef.current = t < 1 ? m : null;
         setViewAnim(t < 1 ? m : null);
         if (t < 1) viewAnimRafRef.current = requestAnimationFrame(step);
       };
@@ -1000,6 +1027,7 @@ function PartsMapApp() {
   /** The closed deck (of two or more) this part is stacked in, or null
    *  when it stands alone or its deck is the one fanned out. */
   const closedDeckOf = useCallback((id: string): string | null => {
+    if (tourActiveRef.current) return null; // every deck stands fanned
     const p = partsRef.current.find((q) => q.id === id);
     const gk = p && deckKeyOf(p, viewRef.current);
     if (!gk || gk === expandedDeckRef.current) return null;
@@ -1016,6 +1044,16 @@ function PartsMapApp() {
       const scale = bodyScaleRef.current;
       const from = derivePositions(partsRef.current, scale, prev, deckOpts());
       const to = derivePositions(partsRef.current, scale, next, deckOpts(deck));
+      // A deck folding on the way must not leave one of its cards
+      // selected underneath — its editor would float over a hidden name.
+      const folding = expandedDeckRef.current;
+      if (folding && folding !== deck) {
+        const sel = selectedIdsRef.current;
+        const buried = partsRef.current.some(
+          (p) => sel.has(p.id) && deckKeyOf(p, prev) === folding,
+        );
+        if (buried) setSelectedIds(EMPTY_SET);
+      }
       expandedDeckRef.current = deck;
       setExpandedDeck(deck);
       setView(next);
@@ -1170,7 +1208,7 @@ function PartsMapApp() {
         // reduced motion would leave it stuck (its reset is the wash's own
         // animationend).
         if (!reducedMotion) setTourDoneKey(Date.now());
-        setNotice({ text: "That's the tour, this space is yours", key: noticeKey(), ttlMs: 6000 });
+        setNotice({ text: "That's the tour. This space is yours", key: noticeKey(), ttlMs: 6000 });
       } else {
         // Auto-choreography between steps: for the place steps, frame the
         // WHOLE stage (fresh card AND the body it's headed for — centering
@@ -2115,7 +2153,7 @@ function PartsMapApp() {
         partsRef.current,
         scaleNow,
         viewRef.current,
-        deckOpts(),
+        deckOpts(undefined, info.id),
       );
       const glideDeckmates = (next: Part[]) =>
         glideLayout(
@@ -2322,7 +2360,8 @@ function PartsMapApp() {
         if (
           !(
             ch.selected &&
-            (tourSuppressSelectRef.current || closedDeckOf(ch.id))
+            (tourSuppressSelectRef.current ||
+              (!marqueeRef.current && closedDeckOf(ch.id)))
           )
         ) {
           selects.push({ id: ch.id, selected: ch.selected });
@@ -2502,13 +2541,23 @@ function PartsMapApp() {
         if (target?.locked) {
           haptic(3); // same refusal tick as a blocked drag
           setNotice({
-            text: "Locked, unlock it first, then delete",
+            text: "Locked. Unlock it first, then delete",
             key: noticeKey(),
           });
           return false;
         }
         const nm = target?.name;
         pushHistory(`delete:${id}`, nm ? `deleted “${nm}”` : "delete");
+        {
+          // The rest of its deck closes the gap with a glide, not a jump.
+          const scale = bodyScaleRef.current;
+          const rest = partsRef.current.filter((p) => p.id !== id);
+          glideLayout(
+            derivePositions(partsRef.current, scale, viewRef.current, deckOpts()),
+            derivePositions(rest, scale, viewRef.current, deckOpts()),
+            id,
+          );
+        }
         setParts((ps) => ps.filter((p) => p.id !== id));
         setArrows((as) =>
           as.filter((a) => a.sourceId !== id && a.targetId !== id),
@@ -2587,9 +2636,13 @@ function PartsMapApp() {
             ? { ...p, offBody: false, location: m.key, depth: m.depth }
             : p,
         );
-        const from = derivePositions(partsRef.current, scale, viewRef.current, deckOpts()).get(id);
+        const before = derivePositions(partsRef.current, scale, viewRef.current, deckOpts());
+        const from = before.get(id);
         markPlaced(id);
-        const to = derivePositions(updated, scale, viewRef.current, deckOpts()).get(id);
+        const after = derivePositions(updated, scale, viewRef.current, deckOpts());
+        const to = after.get(id);
+        // Its old and new deckmates re-stack; they glide, it settles.
+        glideLayout(before, after, id);
         setParts(updated);
         if (from && to && (from.x !== to.x || from.y !== to.y)) {
           settleTween(id, from, to);
@@ -2603,9 +2656,13 @@ function PartsMapApp() {
         const updated = partsRef.current.map((p) =>
           p.id === id ? { ...p, depth } : p,
         );
-        const from = derivePositions(partsRef.current, scale, viewRef.current, deckOpts()).get(id);
+        const before = derivePositions(partsRef.current, scale, viewRef.current, deckOpts());
+        const from = before.get(id);
         markPlaced(id);
-        const to = derivePositions(updated, scale, viewRef.current, deckOpts()).get(id);
+        const after = derivePositions(updated, scale, viewRef.current, deckOpts());
+        const to = after.get(id);
+        // Its old and new deckmates re-stack; they glide, it settles.
+        glideLayout(before, after, id);
         setParts(updated);
         if (from && to && (from.x !== to.x || from.y !== to.y)) {
           settleTween(id, from, to);
@@ -2731,22 +2788,22 @@ function PartsMapApp() {
             ? {
                 // Fires only for mixed/on-body multi-selections — an
                 // all-off-body selection drags together (groupDrag).
-                text: "On-body parts move one at a time, this group can't move together",
+                text: "On-body parts move one at a time, so this group can't move together",
                 key: noticeKey(),
               }
             : p.locked
               ? {
-                  text: "Locked, unlock it in its editor to move it",
+                  text: "Locked. Unlock it in its editor to move it",
                   key: noticeKey(),
                 }
               : {
-                  text: `It's on the ${partSurface(p)}, flip the view to move it`,
+                  text: `It's on the ${partSurface(p)}. Flip the view to move it`,
                   key: noticeKey(),
                 },
         );
       },
     }),
-    [rf, settleTween, pushHistory, setSelectedId, setSelectedEdgeId, markPlaced, deckOpts],
+    [rf, settleTween, pushHistory, setSelectedId, setSelectedEdgeId, markPlaced, deckOpts, glideLayout],
   );
 
   /* ——— creation: spawn onto the staging shelf below the body ——— */
@@ -2820,7 +2877,7 @@ function PartsMapApp() {
       if (isPhoneRef.current) {
         if (tourStep === null) {
           setNotice({
-            text: `Added “${name}”, drag it onto the body`,
+            text: `Added “${name}”. Drag it onto the body`,
             key: noticeKey(),
           });
         }
@@ -2955,13 +3012,14 @@ function PartsMapApp() {
   /** The reset choreography shared by every "replace the whole map" path
    *  — file load and opening a cloud map alike. */
   const applyLoadedDoc = useCallback(
-    (doc: MapDoc) => {
+    (doc: MapDoc, { judgeCrowding = true }: { judgeCrowding?: boolean } = {}) => {
       cancelAnimationFrame(settleRafRef.current);
       cancelAnimationFrame(scaleRafRef.current);
       cancelAnimationFrame(restoreRafRef.current);
       cancelAnimationFrame(viewAnimRafRef.current);
       settlingRef.current = false;
       setDragOverride(null);
+      viewAnimLiveRef.current = null;
       setViewAnim(null);
       setParts(doc.parts);
       setArrows(doc.arrows);
@@ -2991,7 +3049,10 @@ function PartsMapApp() {
       dirtyRef.current = false;
       setSaveStatus("clean");
       // A loaded map may open crowded — let the auto-grow pass judge it.
-      autoArmedRef.current = true;
+      // Not a restored draft: that is the map exactly as the person left
+      // it, body size included, and a "made room" notice would evict the
+      // "Restored your last map · Start fresh" offer.
+      autoArmedRef.current = judgeCrowding;
     },
     [rf, setSelectedId, setSelectedEdgeId],
   );
@@ -3083,8 +3144,8 @@ function PartsMapApp() {
         const readFailure = e instanceof DOMException;
         setNotice({
           text: readFailure
-            ? "Couldn't read that file, try picking it again."
-            : "Couldn't read that file, it doesn't look like a Parts Map JSON.",
+            ? "Couldn't read that file. Try picking it again."
+            : "Couldn't read that file. It doesn't look like a Parts Map JSON.",
           key: noticeKey(),
         });
       }
@@ -3298,7 +3359,7 @@ function PartsMapApp() {
        draftRestoredRef, so it cannot cascade. Same sanctioned shape as the
        clamp in floating-edge.tsx. */
     // eslint-disable-next-line react-hooks/set-state-in-effect
-    applyLoadedDoc(doc);
+    applyLoadedDoc(doc, { judgeCrowding: false });
     cloudDocRef.current = null;
     setNotice({
       text: "Restored your last map",
@@ -3380,10 +3441,12 @@ function PartsMapApp() {
         }
         return;
       }
-      // Enter/Space on a focused closed deck fans it out — RF's own key
-      // handler only selects (which the deck guard declines), and never
-      // calls onNodeClick, so without this a keyboard can't open a deck.
-      if (e.key === "Enter" || e.key === " ") {
+      // Enter on a focused closed deck fans it out — RF's own key handler
+      // only selects (which the deck guard declines), and never calls
+      // onNodeClick, so without this a keyboard can't open a deck. Enter
+      // only: Space is the pan key, and holding it over a still-focused
+      // deck must pan, not fan it.
+      if (e.key === "Enter" && !e.repeat) {
         const nodeId = t
           ?.closest<HTMLElement>(".react-flow__node")
           ?.getAttribute("data-id");
@@ -3629,20 +3692,52 @@ function PartsMapApp() {
   );
 
   /* ——— derived views: one parts array → nodes + list ——— */
-  const nodes: Node[] = useMemo(() => {
+  /* Closed decks, as the canvas shows them this render: the top card
+     carries the "+N" count and paints above the buried ones, which go
+     quiet and click-through (globals.css) and borrow the top card's size
+     so a longer name can't stick out as a blank slab. The card in the
+     hand has already left its deck, so the next one surfaces the moment
+     it lifts. During a tour every deck stands fanned — a step that asks
+     for an arrow between two parts must never have one buried. */
+  const liftedId = lift?.id;
+  const deckState = useMemo(() => {
     const rank = (id: string) => placeRank.get(id);
     const posMap = derivePositions(parts, bodyScale, view, {
-      expanded: expandedDeck ? new Set([expandedDeck]) : undefined,
+      expanded: tourActive
+        ? "all"
+        : expandedDeck
+          ? new Set([expandedDeck])
+          : undefined,
       sizeOf: (id) => measuredDims.get(id),
       rank,
+      skip: liftedId,
     });
-    // Closed decks: the top card carries the "+N" count and paints above
-    // the buried ones, which go quiet and click-through (globals.css).
-    const deckInfo = new Map<string, { count: number; layer: number }>();
-    for (const [gk, ids] of deckGroups(parts, view, rank)) {
-      if (ids.length < 2 || gk === expandedDeck) continue;
-      ids.forEach((id, i) => deckInfo.set(id, { count: ids.length, layer: i }));
+    const info = new Map<
+      string,
+      { count: number; layer: number; top: string }
+    >();
+    // The fanned column is centred on its anchor with no collision check,
+    // so it may overlap a neighbour's card; it paints (and takes taps)
+    // above them while it's open — folding puts everything back.
+    const fanned = new Set<string>();
+    if (!tourActive) {
+      const stacked = liftedId ? parts.filter((p) => p.id !== liftedId) : parts;
+      for (const [gk, ids] of deckGroups(stacked, view, rank)) {
+        if (ids.length < 2) continue;
+        if (gk === expandedDeck) {
+          for (const id of ids) fanned.add(id);
+          continue;
+        }
+        ids.forEach((id, i) =>
+          info.set(id, { count: ids.length, layer: i, top: ids[0] }),
+        );
+      }
     }
+    return { posMap, info, fanned };
+  }, [parts, bodyScale, view, expandedDeck, measuredDims, placeRank, liftedId, tourActive]);
+
+  const nodes: Node[] = useMemo(() => {
+    const { posMap, info: deckInfo } = deckState;
     // A multi-selection drags as a GROUP only when every member is
     // off-body — free cards have no anchors to be text-authoritative
     // about. Any on-body/locked member keeps the marquee select-only.
@@ -3658,11 +3753,20 @@ function PartsMapApp() {
       const parked = partParked(p, view);
       const deck = deckInfo.get(p.id);
       const deckBelow = !!deck && deck.layer > 0;
+      const topDims = deckBelow ? measuredDims.get(deck.top) : undefined;
       return {
         id: p.id,
         type: "part" as const,
         className: deckBelow ? "deck-below-node" : undefined,
-        zIndex: deck ? deck.count - deck.layer : undefined,
+        // The card in the hand passes over every deck, never under one.
+        zIndex:
+          p.id === liftedId
+            ? 2000
+            : deckState.fanned.has(p.id)
+              ? 500
+              : deck
+                ? deck.count - deck.layer
+                : undefined,
         // A drag override wins; else the group drag's transient position;
         // else the flip animation's; else the derived (view-aware) one.
         position:
@@ -3686,8 +3790,8 @@ function PartsMapApp() {
           !parked &&
           !(selectedIds.size > 1 && selectedIds.has(p.id) && !groupDrag),
         deletable: !p.locked,
-        width: p.w,
-        height: p.h,
+        width: topDims ? topDims.w : p.w,
+        height: topDims ? topDims.h : p.h,
         // Echo RF's own measurement back so adoptUserNodes doesn't wipe it
         // on every rebuild of these fresh node objects (RF error #015).
         measured: md ? { width: md.w, height: md.h } : undefined,
@@ -3717,7 +3821,6 @@ function PartsMapApp() {
     });
   }, [
     parts,
-    bodyScale,
     view,
     viewAnim,
     dragOverride,
@@ -3727,13 +3830,25 @@ function PartsMapApp() {
     dropPop,
     reveal,
     measuredDims,
-    expandedDeck,
-    placeRank,
+    deckState,
+    liftedId,
   ]);
 
   const edges: Edge[] = useMemo(
     () =>
-      arrows.map((a) => ({
+      arrows.map((a) => {
+        // An arrow into a card buried in a closed deck ends under the top
+        // card, so drawn solid it would read as pointing at the TOP card.
+        // Faint and dashed, it says "into the deck" — fan it to see.
+        const buriedEnd = [a.sourceId, a.targetId].some(
+          (id) => (deckState.info.get(id)?.layer ?? 0) > 0,
+        );
+        // Both ends in the same closed deck: the arrow is a few px long
+        // and would only show as a stray arrowhead under the pile.
+        const sTop = deckState.info.get(a.sourceId)?.top;
+        const withinDeck = !!sTop && sTop === deckState.info.get(a.targetId)?.top;
+        return {
+        hidden: withinDeck,
         id: a.id,
         type: "floating" as const,
         source: a.sourceId,
@@ -3750,15 +3865,18 @@ function PartsMapApp() {
           // not each open a popover).
           solo: selectedEdgeIds.size === 1 && selectedIds.size === 0,
         },
-        style: { stroke: ARROW_INK, strokeWidth: 2 },
+        style: buriedEnd
+          ? { stroke: ARROW_INK, strokeWidth: 2, strokeDasharray: "4 5", opacity: 0.45 }
+          : { stroke: ARROW_INK, strokeWidth: 2 },
         markerEnd: {
           type: MarkerType.ArrowClosed,
           color: ARROW_INK,
           width: 16,
           height: 16,
         },
-      })),
-    [arrows, selectedEdgeIds, selectedIds],
+        };
+      }),
+    [arrows, selectedEdgeIds, selectedIds, deckState],
   );
 
   /** True while any phone overlay owns the stage — the floating notice
@@ -3815,6 +3933,12 @@ function PartsMapApp() {
           onNodeDragStop={onNodeDragStop}
           onMoveStart={onMoveStart}
           onNodeClick={onNodeClick}
+          onSelectionStart={() => {
+            marqueeRef.current = true;
+          }}
+          onSelectionEnd={() => {
+            marqueeRef.current = false;
+          }}
           onPaneClick={() => {
             setSelectedId(null);
             setSelectedEdgeId(null);
@@ -4157,7 +4281,7 @@ function PartsMapApp() {
             </span>
             {notice.action ? (
               <button
-                className="rounded-full px-2.5 py-1 text-[11px] pointer-coarse:min-h-9"
+                className="shrink-0 whitespace-nowrap rounded-full px-2.5 py-1 text-[11px] pointer-coarse:min-h-9"
                 style={{ background: "rgba(0,0,0,0.05)", color: "var(--ink)" }}
                 onClick={() => {
                   notice.action!.run();

@@ -84,7 +84,7 @@ export const TOUR_STEPS: TourStep[] = [
     // Layout-neutral: the anchor is the Add button on desktop and the +
     // button on phone (both carry data-tour="add"); phone reveals a name
     // field in the Create sheet first.
-    text: () => "Add your first part, give it a name.",
+    text: () => "Add your first part and give it a name.",
     done: (s, b) => s.partsCount > b.partsCount,
   },
   {
@@ -93,7 +93,7 @@ export const TOUR_STEPS: TourStep[] = [
     // orchestrator glides the camera to the fresh card on entry.
     id: "place",
     anchor: (s) => (s.lastAddedId ? `node:${s.lastAddedId}` : undefined),
-    text: () => "Drag the card onto the body, it snaps to the nearest point.",
+    text: () => "Drag the card onto the body. It snaps to the nearest point.",
     done: (s, b) => s.onBodyCount > b.onBodyCount,
   },
   {
@@ -126,7 +126,7 @@ export const TOUR_STEPS: TourStep[] = [
     text: (s) =>
       s.listOpen
         ? "Tap ⋯ for share & export options."
-        : "Your parts also live in the list, open it with the list button.",
+        : "Your parts also live in the list: open it with the list button.",
     done: (s) => s.exportMenuOpen,
   },
   {
@@ -172,7 +172,7 @@ export const PHONE_TOUR_STEPS: TourStep[] = [
   {
     id: "place",
     anchor: (s) => (s.lastAddedId ? `node:${s.lastAddedId}` : undefined),
-    text: () => "Drag the card onto the body, it snaps to the nearest point.",
+    text: () => "Drag the card onto the body. It snaps to the nearest point.",
     // Completion includes the auto-select (the orchestrator opens the
     // editor after the landing settles) so the next step's baseline
     // captures a non-null selection — its "closed the editor" done can't
@@ -255,7 +255,7 @@ export const PHONE_TOUR_STEPS: TourStep[] = [
     sheet: (s) => (s.listOpen ? "list" : null),
     text: (s) =>
       !s.listOpen
-        ? "Your parts also live in the list, open it with ☰."
+        ? "Your parts also live in the list: open it with ☰."
         : s.exportMenuOpen
           ? "Share as text, or export an image. Tap ‹ back when you're done."
           : "Tap ⋯ for share & export options.",

@@ -118,7 +118,11 @@ export const MAX_SCALE = 3.0;
  *  panel adds on the left while it's open (w-[min(264px,78vw)] plus its
  *  12px gutter, rounded up for the shadow). */
 export const CHROME_INSETS = {
-  top: 64,
+  /* Not just the toolbar: the Front/Back toggle now sits in screen space
+     on every layout, in a band ending max(0.5rem, safe-top) + 108px
+     (figure-caption.tsx). At 64 the framing parked the head under it and
+     cards on the crown couldn't be clicked. 116 + a little air. */
+  top: 124,
   bottom: 84,
   side: 12,
   listWidth: 288,

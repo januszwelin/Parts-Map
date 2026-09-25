@@ -79,7 +79,7 @@ export default function SignInPage() {
       });
       setStage("idle");
       if (err) {
-        setError(err.message ?? "Couldn't send a reset link, try again.");
+        setError(err.message ?? "Couldn't send a reset link. Try again.");
         return;
       }
       setResetSent(true);
@@ -106,7 +106,7 @@ export default function SignInPage() {
       setError(
         mode === "in"
           ? "Email or password is incorrect."
-          : (err.message ?? "Couldn't create your account, try again."),
+          : (err.message ?? "Couldn't create your account. Try again."),
       );
       return;
     }
@@ -142,7 +142,7 @@ export default function SignInPage() {
     });
     if (err) {
       setResendStage("idle");
-      setResendError("Couldn't send just now, try again in a bit.");
+      setResendError("Couldn't send just now. Try again in a bit.");
       return;
     }
     setResendStage("sent");

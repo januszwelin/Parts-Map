@@ -243,7 +243,8 @@ export function derivePositions(
   // parts that sit on the same point. Collapsed, the top card owns the
   // anchor and the rest peek out beneath it; expanded, they stand in a
   // column centered on the anchor.
-  for (const [gk, ids] of deckGroups(parts, view, opts.rank)) {
+  const stacked = opts.skip ? parts.filter((p) => p.id !== opts.skip) : parts;
+  for (const [gk, ids] of deckGroups(stacked, view, opts.rank)) {
     if (ids.length < 2) continue;
     const base = out.get(ids[0])!;
     const expanded = opts.expanded === "all" || !!opts.expanded?.has(gk);
@@ -274,6 +275,9 @@ export type DeckOpts = {
   /** Placement recency: the highest-ranked card tops its deck. Unranked
    *  cards fall back to array order (later = higher). */
   rank?: (id: string) => number | undefined;
+  /** A card in the hand: it keeps its own anchor position but leaves its
+   *  deck, so the card beneath becomes the top the moment it lifts off. */
+  skip?: string;
 };
 
 /** The deck a part belongs to in the given view, or null for off-body

@@ -229,7 +229,7 @@ export function MyMapsModal({
           )}
           {rows && rows.length === 0 && (
             <p className="py-6 text-center text-xs" style={{ color: "var(--ink-faint)" }}>
-              No cloud maps yet, save your current one above.
+              No cloud maps yet. Save your current one above.
             </p>
           )}
           {rows?.map((row) => (
@@ -413,7 +413,7 @@ export function MyMapsModal({
           )}
           {rows && rows.length === 0 && (
             <p className="py-4 text-center text-xs" style={{ color: "var(--ink-faint)" }}>
-              No cloud maps yet, save your current one above.
+              No cloud maps yet. Save your current one above.
             </p>
           )}
           {rows?.map((row) => (

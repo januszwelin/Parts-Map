@@ -108,8 +108,10 @@ export const PartNode = memo(function PartNode({
     <div
       className={`relative h-full w-full select-none ${dragging ? "z-10" : ""}`}
       style={{
-        minWidth: part.w ? undefined : 92,
-        maxWidth: part.w ? undefined : 200,
+        // A buried deck card is sized to the top card (node width/height)
+        // so a longer name can't stick out from under it.
+        minWidth: part.w || deckBelow ? undefined : 92,
+        maxWidth: part.w || deckBelow ? undefined : 200,
       }}
     >
       <NodeResizer
@@ -203,10 +205,14 @@ export const PartNode = memo(function PartNode({
             </svg>
           </span>
         )}
-        {/* The deck's count — how many more parts share this point. */}
+        {/* The deck's count — how many more parts share this point. It is
+            the deck's most obvious handle, and half of it overhangs the
+            card, so it takes taps itself: they bubble to the node's click
+            (which fans the deck) instead of falling through to the pane
+            (which would fold it). */}
         {deckCount > 1 && (
           <span
-            className="pointer-events-none absolute -bottom-2 -right-2 rounded-full px-1.5 text-[10px] font-semibold tabular-nums"
+            className="absolute -bottom-2 -right-2 rounded-full px-1.5 text-[10px] font-semibold tabular-nums"
             style={{
               background: "var(--ink-soft)",
               color: "#fff",

@@ -50,7 +50,7 @@ export function ResetPasswordForm() {
     });
     if (err) {
       setStage("idle");
-      setError(err.message ?? "Couldn't reset your password, try again.");
+      setError(err.message ?? "Couldn't reset your password. Try again.");
       return;
     }
     setStage("done");

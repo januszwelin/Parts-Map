@@ -69,7 +69,7 @@ export async function sendPasswordResetEmail({
     url,
     "",
     "The link works for one hour. If you didn't ask for this, you can",
-    "safely ignore this email, nothing about your account changes.",
+    "safely ignore this email. Nothing about your account changes.",
   ].join("\n");
 
   const html = `<div style="background:${CANVAS};padding:32px 16px;font-family:ui-sans-serif,system-ui,-apple-system,'Segoe UI',sans-serif;">
@@ -85,7 +85,7 @@ export async function sendPasswordResetEmail({
     </p>
     <p style="margin:0;font-size:12px;line-height:1.6;color:${INK_SOFT};">
       The link works for one hour. If you didn't ask for this, you can
-      safely ignore this email, nothing about your account changes.
+      safely ignore this email. Nothing about your account changes.
     </p>
   </div>
 </div>`;
