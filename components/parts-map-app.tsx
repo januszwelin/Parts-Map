@@ -410,10 +410,28 @@ function PartsMapApp() {
   // The phone list step waits for open-then-close before advancing; this
   // flips true whenever the options open and resets when a tour starts.
   const [exportMenuSeen, setExportMenuSeen] = useState(false);
-  const handleExportMenuOpenChange = useCallback((open: boolean) => {
-    setExportMenuOpen(open);
-    if (open) setExportMenuSeen(true);
+  // Mirrors tourActive (synced below, where it's derived); declared up
+  // here because closeCanvasEditors reads it.
+  const tourActiveRef = useRef(false);
+  /** One thing open at a time (desktop): a menu, panel popover or modal
+   *  opening puts away the canvas's part/arrow editor, which otherwise
+   *  stayed up beside or under it. The phone's sheets already take turns
+   *  by policy, and a tour owns its own selection, so both are exempt. */
+  const closeCanvasEditors = useCallback(() => {
+    if (isPhoneRef.current || tourActiveRef.current) return;
+    setSelectedIds(EMPTY_SET);
+    setSelectedEdgeIds(EMPTY_SET);
   }, []);
+  const handleExportMenuOpenChange = useCallback(
+    (open: boolean) => {
+      setExportMenuOpen(open);
+      if (open) {
+        setExportMenuSeen(true);
+        closeCanvasEditors();
+      }
+    },
+    [closeCanvasEditors],
+  );
   const [framedTick, setFramedTick] = useState(0);
   const [tourStep, setTourStep] = useState<number | null>(null);
   const tourBaselineRef = useRef<TourSnapshot | null>(null);
@@ -554,7 +572,6 @@ function PartsMapApp() {
    *  node dragging or selection, so the desktop place/edit/link steps still
    *  work. On phone this equals tourLocked, so no behaviour changes there. */
   const tourActive = tourStep !== null;
-  const tourActiveRef = useRef(false);
   useEffect(() => {
     tourActiveRef.current = tourActive;
   }, [tourActive]);
@@ -1916,6 +1933,12 @@ function PartsMapApp() {
       // Own the override from frame one — a regrab mid-settle must not
       // flash at the derived position while the loop spins up.
       setDragOverride({ id: node.id, pos: { ...node.position } });
+      // Phone: picking a card up puts an open edit sheet away for good, or
+      // it would slide back up over the landing (it only hides mid-drag).
+      // The tour runs its own selection choreography, so it's exempt.
+      if (isPhoneRef.current && !tourActiveRef.current) {
+        setSelectedIds(EMPTY_SET);
+      }
       // Picking up a card from elsewhere folds an open deck; dragging one
       // OUT of the open deck leaves it open (its drop re-stacks the rest).
       {
@@ -3460,6 +3483,7 @@ function PartsMapApp() {
       // "?" opens the shortcuts card (desktop; needs a keyboard anyway).
       if (e.key === "?" && !isPhoneRef.current && !liftInfoRef.current) {
         e.preventDefault();
+        if (!shortcutsOpen) closeCanvasEditors();
         setShortcutsOpen((v) => !v);
         return;
       }
@@ -3493,7 +3517,7 @@ function PartsMapApp() {
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [undo, redo, importOpen, myMapsOpen, welcomeOpen, phoneSheet, listOpen, selectedId, shortcutsOpen, setSelectedId, setSelectedEdgeId, flipView, setDeck, closedDeckOf]);
+  }, [undo, redo, importOpen, myMapsOpen, welcomeOpen, phoneSheet, listOpen, selectedId, shortcutsOpen, setSelectedId, setSelectedEdgeId, flipView, setDeck, closedDeckOf, closeCanvasEditors]);
 
 
   /* ——— auto-space / anti-crowding (armed only by placement events).
@@ -3933,6 +3957,11 @@ function PartsMapApp() {
           onNodeDragStop={onNodeDragStop}
           onMoveStart={onMoveStart}
           onNodeClick={onNodeClick}
+          // Phone: a drag never selects. React Flow selects on drag start
+          // by default, which summoned the edit sheet over the landing the
+          // moment the card touched down — the no-auto-select-on-phone
+          // rule the tour already enforces for itself. A tap still selects.
+          selectNodesOnDrag={!isPhone}
           onSelectionStart={() => {
             marqueeRef.current = true;
           }}
@@ -4073,7 +4102,10 @@ function PartsMapApp() {
           onAdd={spawnPart}
           nameValue={draft}
           onNameChange={setDraft}
-          onImportOpen={() => setImportOpen(true)}
+          onImportOpen={() => {
+            closeCanvasEditors();
+            setImportOpen(true);
+          }}
           bodyScale={bodyScale}
           onBodyScale={onBodyScaleManual}
           autoScale={autoScale}
@@ -4087,8 +4119,15 @@ function PartsMapApp() {
           listOpen={listOpen}
           onToggleList={() => setListOpen((v) => !v)}
           onShowWelcome={reopenWelcome}
-          onShowShortcuts={() => setShortcutsOpen(true)}
-          onOpenMyMaps={() => setMyMapsOpen(true)}
+          onShowShortcuts={() => {
+            closeCanvasEditors();
+            setShortcutsOpen(true);
+          }}
+          onOpenMyMaps={() => {
+            closeCanvasEditors();
+            setMyMapsOpen(true);
+          }}
+          onMenuOpen={closeCanvasEditors}
           onSaveToCloud={saveToCloud}
           draftEnabled={draftEnabled}
           onToggleDraft={toggleDraft}

@@ -172,6 +172,9 @@ export function Toolbar(props: {
   /** Opens the keyboard-shortcuts card (also on the "?" key). */
   onShowShortcuts: () => void;
   onOpenMyMaps: () => void;
+  /** A toolbar popover is opening — one thing open at a time, so the app
+   *  puts away the canvas's part/arrow editor. */
+  onMenuOpen: () => void;
   onSaveToCloud: () => void;
   /** Opt-in local draft (keeps work across an accidental tab-close). */
   draftEnabled: boolean;
@@ -445,6 +448,7 @@ export function Toolbar(props: {
               const next = !settingsOpen;
               closePopovers();
               setSettingsOpen(next);
+              if (next) props.onMenuOpen();
             }}
           >
             <SettingsIcon />
@@ -552,6 +556,7 @@ export function Toolbar(props: {
               const next = !helpOpen;
               closePopovers();
               setHelpOpen(next);
+              if (next) props.onMenuOpen();
             }}
           >
             ?
@@ -594,7 +599,14 @@ export function Toolbar(props: {
               aria-label="Account"
               className="flex h-7 w-7 items-center justify-center rounded-full text-xs font-medium text-white"
               style={{ background: "var(--accent-strong)" }}
-              onClick={() => setAccountOpen((v) => !v)}
+              onClick={() => {
+                // Same one-at-a-time rule as Settings and Help, which this
+                // toggle used to skip — it opened on top of them.
+                const next = !accountOpen;
+                closePopovers();
+                setAccountOpen(next);
+                if (next) props.onMenuOpen();
+              }}
             >
               {(session.user.name || session.user.email || "?")
                 .trim()
