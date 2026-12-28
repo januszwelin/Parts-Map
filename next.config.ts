@@ -62,10 +62,11 @@ import type { NextConfig } from "next";
    style-src keeps 'unsafe-inline' on purpose: the canvas leans on React
    inline style={{}} attributes everywhere, which no nonce can cover.
    img-src allows blob:/data: for the PNG export and generated icons.
-   frame-ancestors 'none' is the real clickjacking control (the static
-   X-Frame-Options below backs it up for older browsers). It also means
-   the tool cannot be iframed into Circle — deliberate, and the reason
-   the handoff checklist calls for a launch *link* instead.
+   frame-ancestors is the clickjacking control. Exactly one outside origin
+   may embed the tool: the DMC Circle community. X-Frame-Options is not sent because it has no way to name an
+   allowed origin; DENY would block Circle too. Signing in inside the embed
+   is not expected to work (the session cookie is third-party there); the
+   canvas itself needs no account.
 
    'unsafe-eval' in development only: React's dev build uses eval to
    reconstruct server-side error stacks in the browser. Production needs
@@ -81,7 +82,7 @@ const csp = [
   "img-src 'self' blob: data:",
   "font-src 'self' data:",
   "connect-src 'self'",
-  "frame-ancestors 'none'",
+  "frame-ancestors https://deepmindfulness.circle.so",
   "base-uri 'self'",
   "form-action 'self'",
   "object-src 'none'",
@@ -89,8 +90,6 @@ const csp = [
 
 const securityHeaders = [
   { key: "Content-Security-Policy", value: csp },
-  // Clickjacking, for browsers predating frame-ancestors.
-  { key: "X-Frame-Options", value: "DENY" },
   { key: "X-Content-Type-Options", value: "nosniff" },
   // Sensitive psychological tool — don't leak URLs to anywhere. Also keeps
   // the one-time token in a /reset-password link out of referrer logs.

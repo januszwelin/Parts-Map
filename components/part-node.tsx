@@ -259,7 +259,7 @@ export const PartNode = memo(function PartNode({
           !!selected && solo && !dragging && !connectionInProgress && !isPhone
         }
         position={Position.Top}
-        offset={14}
+        offset={34} // clears the floated top dot
       >
         <EditPopover part={part} />
       </NodeToolbar>

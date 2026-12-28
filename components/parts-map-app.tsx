@@ -3781,7 +3781,11 @@ function PartsMapApp() {
       return {
         id: p.id,
         type: "part" as const,
-        className: deckBelow ? "deck-below-node" : undefined,
+        className: deckBelow
+          ? "deck-below-node"
+          : deckState.fanned.has(p.id)
+            ? "deck-fanned-node"
+            : undefined,
         // The card in the hand passes over every deck, never under one.
         zIndex:
           p.id === liftedId

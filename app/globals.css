@@ -355,6 +355,61 @@ input[type="range"]::-moz-range-thumb {
 .react-flow__node.connectingfrom .part-source-handle {
   opacity: 1;
 }
+/* Float each dot clear of the card on a short stem, so grabbing the label
+   can never catch a dot. --dot-gap is half the hit box: the hit area starts
+   exactly at the rim, because any gap would drop :hover on the way out to the
+   dot and make it unreachable. */
+.part-source-handle.react-flow__handle {
+  --dot-gap: 14px;
+}
+.part-source-handle.react-flow__handle-top {
+  transform: translate(-50%, calc(-50% - var(--dot-gap)));
+}
+.part-source-handle.react-flow__handle-right {
+  transform: translate(calc(50% + var(--dot-gap)), -50%);
+}
+.part-source-handle.react-flow__handle-bottom {
+  transform: translate(-50%, calc(50% + var(--dot-gap)));
+}
+.part-source-handle.react-flow__handle-left {
+  transform: translate(calc(-50% - var(--dot-gap)), -50%);
+}
+.part-source-handle.react-flow__handle::before {
+  content: "";
+  position: absolute;
+  background: var(--accent);
+  opacity: 0.55;
+}
+.part-source-handle.react-flow__handle-top::before,
+.part-source-handle.react-flow__handle-bottom::before {
+  left: calc(50% - 0.75px);
+  width: 1.5px;
+  height: 50%;
+}
+.part-source-handle.react-flow__handle-top::before {
+  bottom: 0;
+}
+.part-source-handle.react-flow__handle-bottom::before {
+  top: 0;
+}
+.part-source-handle.react-flow__handle-left::before,
+.part-source-handle.react-flow__handle-right::before {
+  top: calc(50% - 0.75px);
+  height: 1.5px;
+  width: 50%;
+}
+.part-source-handle.react-flow__handle-left::before {
+  right: 0;
+}
+.part-source-handle.react-flow__handle-right::before {
+  left: 0;
+}
+/* In a fanned deck the cards stand 8px apart, so a floated top or bottom dot
+   would sit on the neighbour's label. Side dots only. */
+.react-flow__node.deck-fanned-node .part-source-handle.react-flow__handle-top,
+.react-flow__node.deck-fanned-node .part-source-handle.react-flow__handle-bottom {
+  display: none;
+}
 /* Invisible handles must never swallow a card grab. */
 .react-flow__node:not(:hover):not(.selected) .part-source-handle {
   pointer-events: none;
@@ -374,6 +429,7 @@ input[type="range"]::-moz-range-thumb {
        A selected ~140px card still keeps a wide center strip for grabs. */
     width: 36px;
     height: 36px;
+    --dot-gap: 18px;
   }
   .part-source-handle.react-flow__handle::after {
     width: 9px;
