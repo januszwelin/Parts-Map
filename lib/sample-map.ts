@@ -66,12 +66,10 @@ export function sampleMap(): MapDoc {
       {
         id: protector,
         name: "Protector",
-        // Was "chest-right", 44 flow units from Self on the heart at the
-        // same height — closer than a card is wide, so the two overlapped
-        // and "Self" was unreadable underneath. Auto-space cannot rescue
-        // it: it stands down while a tour runs, and one pass is capped at
-        // 1.5x where this needed ~2.4x.
-        location: "shoulder-right",
+        // Far enough out and down that the card clears both Self on the
+        // heart and the "curious about" label. Auto-space cannot help
+        // here: it stands down while a tour runs.
+        location: "upper-arm-right",
         depth: "front",
         offBody: false,
         freePos: { x: BODY_W, y: 0 },
@@ -105,6 +103,9 @@ export function sampleMap(): MapDoc {
         id: newId("arrow"),
         sourceId: critic,
         targetId: child,
+        // Critic, Self and child share one vertical line. Leaving from the
+        // right keeps the "manages" label out from behind Self.
+        sourceHandle: "sr",
         color: ARROW_COLORS[1],
         label: "manages",
       },
@@ -112,6 +113,8 @@ export function sampleMap(): MapDoc {
         id: newId("arrow"),
         sourceId: self,
         targetId: critic,
+        // Leaves from the left so its label stays clear of "manages".
+        sourceHandle: "sl",
         color: ARROW_COLORS[2],
         label: "curious about",
       },
